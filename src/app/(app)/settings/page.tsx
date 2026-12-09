@@ -6,14 +6,17 @@ import { env } from "@/lib/env";
 import { formatDateTime, relativeTime, enumLabel } from "@/lib/format";
 import { PASSWORD_RULES } from "@/lib/auth/password";
 import { Badge, Card, CardContent, CardHeader, CardTitle, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
-import { AlertRulesForm, ChangePasswordForm, NewUserButton, UserRowActions } from "./settings-client";
+import { AlertRulesForm, ChangePasswordForm, NewUserButton, TwoStepCard, UserRowActions } from "./settings-client";
 import { agentEndpoint, isDesktopApp } from "@/lib/agent-config";
 
 export const metadata = { title: "Settings" };
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ recovery?: string }> }) {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
+  const sp = await searchParams;
+  const justUsedRecovery = sp.recovery !== undefined && /^\d+$/.test(sp.recovery) ? Number(sp.recovery) : null;
+  const mine = await prisma.user.findUniqueOrThrow({ where: { id: me.id }, select: { totpEnabledAt: true, recoveryCodeHashes: true } });
   const isAdmin = can(me.role, "users:manage");
   const users = isAdmin
     ? await prisma.user.findMany({ orderBy: { createdAt: "asc" }, include: { role: true, _count: { select: { sessions: true } } } })
@@ -53,6 +56,15 @@ export default async function SettingsPage() {
         </CardContent>
       </Card>
 
+      <Card id="two-step" className="scroll-mt-20">
+        <CardHeader>
+          <CardTitle>Two-step sign-in</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <TwoStepCard enabled={!!mine.totpEnabledAt} recoveryCodesLeft={mine.recoveryCodeHashes.length} justUsedRecovery={mine.totpEnabledAt ? justUsedRecovery : null} />
+        </CardContent>
+      </Card>
+
       {isAdmin && (
         <Card id="users" className="scroll-mt-20">
           <CardHeader>
@@ -62,36 +74,39 @@ export default async function SettingsPage() {
           <Table>
             <thead>
               <tr>
-                <Th>Name</Th>
-                <Th>Email</Th>
+                <Th>User</Th>
                 <Th>Role</Th>
                 <Th>Status</Th>
+                <Th>Two-step</Th>
                 <Th>Last sign-in</Th>
-                <Th>Active sessions</Th>
+                <Th>Sessions</Th>
                 <Th className="text-right">Actions</Th>
               </tr>
             </thead>
             <tbody>
               {users.map((u) => (
                 <tr key={u.id}>
-                  <Td className="font-medium">
-                    {u.name} {u.id === me.id && <Badge>you</Badge>}
+                  <Td>
+                    <div className="font-medium">
+                      {u.name} {u.id === me.id && <Badge>You</Badge>}
+                    </div>
+                    <div className="text-xs text-muted-foreground">{u.email}</div>
                   </Td>
-                  <Td className="text-muted-foreground">{u.email}</Td>
                   <Td>{enumLabel(u.role.name)}</Td>
                   <Td>
-                    <Badge tone={u.isActive ? "ok" : "neutral"}>{u.isActive ? "active" : "disabled"}</Badge>
+                    <Badge tone={u.isActive ? "ok" : "neutral"}>{u.isActive ? "Active" : "Disabled"}</Badge>
                     {u.lockedUntil && u.lockedUntil > new Date() && (
                       <Badge tone="warn" className="ml-1">
-                        locked
+                        Locked
                       </Badge>
                     )}
                   </Td>
+                  <Td>{u.totpEnabledAt ? <Badge tone="ok">On</Badge> : <span className="text-muted-foreground">Off</span>}</Td>
                   <Td className="text-muted-foreground" title={formatDateTime(u.lastLoginAt)}>
                     {relativeTime(u.lastLoginAt)}
                   </Td>
                   <Td className="tabular">{u._count.sessions}</Td>
-                  <Td className="text-right">{u.id !== me.id && <UserRowActions user={{ id: u.id, role: u.role.name, isActive: u.isActive }} />}</Td>
+                  <Td className="text-right">{u.id !== me.id && <UserRowActions user={{ id: u.id, role: u.role.name, isActive: u.isActive, twoStep: !!u.totpEnabledAt, name: u.name }} />}</Td>
                 </tr>
               ))}
             </tbody>

@@ -27,7 +27,7 @@ export async function fleetHistory(hours = 24): Promise<HistoryPoint[]> {
 }
 
 export async function dashboardData() {
-  const [rows, criticalAlerts, openTickets, postures, counts2, recentAlerts, recentActivity, recentlyAccessed, history] = await Promise.all([
+  const [rows, criticalAlerts, openTickets, postures, counts2, recentAlerts, recentActivity, recentChanges, history] = await Promise.all([
     loadDeviceRows(),
     prisma.alert.count({ where: { severity: "CRITICAL", status: { not: "RESOLVED" } } }),
     prisma.ticket.count({ where: { status: { notIn: ["RESOLVED", "CLOSED"] } } }),
@@ -39,12 +39,7 @@ export async function dashboardData() {
       include: { device: { select: { id: true, hostname: true } } },
     }),
     prisma.auditLog.findMany({ orderBy: { occurredAt: "desc" }, take: 8 }),
-    prisma.device.findMany({
-      where: { lastAccessedAt: { not: null } },
-      orderBy: { lastAccessedAt: "desc" },
-      take: 5,
-      select: { id: true, hostname: true, lastAccessedAt: true },
-    }),
+    prisma.deviceChange.findMany({ orderBy: { detectedAt: "desc" }, take: 8, include: { device: { select: { id: true, hostname: true } } } }),
     fleetHistory(24),
   ]);
 
@@ -99,7 +94,7 @@ export async function dashboardData() {
     topUtilisation,
     recentAlerts,
     recentActivity,
-    recentlyAccessed,
+    recentChanges,
     history,
     lastCheckIn,
   };

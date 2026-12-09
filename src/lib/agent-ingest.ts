@@ -3,6 +3,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { HttpError } from "@/lib/api";
 import { evaluateDeviceAlerts } from "@/lib/alerts";
+import { diffApps, diffFacts, diffPosture, diffServices, MAX_CHANGES_PER_CHECKIN, type Change, type DeviceFacts } from "@/lib/changes";
+import type { PostureReport } from "@/lib/posture";
 import { CRITICAL_SERVICES, mapServiceState, parseInstallDate, type Inventory } from "@/lib/agent-schema";
 import type { z } from "zod";
 import type { factsSchema, metricsSchema } from "@/lib/agent-schema";
@@ -53,8 +55,17 @@ export function deviceFieldsFromFacts(f: Facts) {
   };
 }
 
-export async function recordCheckin(device: { id: string; hostname: string }, agentVersion: string, facts: Facts, metrics: Metrics, inventory?: Inventory, posture?: unknown) {
+type KnownDevice = { id: string; hostname: string; lastSeenAt?: Date | null; posture?: unknown } & DeviceFacts;
+
+export async function recordCheckin(device: KnownDevice, agentVersion: string, facts: Facts, metrics: Metrics, inventory?: Inventory, posture?: unknown) {
   const now = new Date();
+  // Compare with what this device reported last time. A device's first check-in is the baseline.
+  const changes: Change[] = [];
+  if (device.lastSeenAt) {
+    const f = deviceFieldsFromFacts(facts);
+    changes.push(...diffFacts(device, { ...f, osVersion: f.osVersion }));
+    if (posture !== undefined) changes.push(...diffPosture(device.posture as PostureReport | null, posture as PostureReport));
+  }
   await prisma.$transaction([
     prisma.device.update({
       where: { id: device.id },
@@ -76,14 +87,24 @@ export async function recordCheckin(device: { id: string; hostname: string }, ag
       },
     }),
   ]);
-  if (inventory) await replaceInventory(device.id, inventory, now);
+  if (inventory) changes.push(...(await replaceInventory(device.id, inventory, now)));
+  if (changes.length)
+    await prisma.deviceChange.createMany({
+      data: changes.slice(0, MAX_CHANGES_PER_CHECKIN).map((c) => ({ deviceId: device.id, detectedAt: now, category: c.category, kind: c.kind, subject: c.subject.slice(0, 300), before: c.before?.slice(0, 300) ?? null, after: c.after?.slice(0, 300) ?? null })),
+    });
   await evaluateDeviceAlerts(prisma, device.id, facts.hostname);
 }
 
-/** Inventory snapshots replace the previous ones, so removed apps and services disappear. */
-async function replaceInventory(deviceId: string, inv: Inventory, now: Date) {
+/**
+ * Inventory snapshots replace the previous ones, so removed apps and services disappear.
+ * Returns the differences from the previous snapshot for the change timeline.
+ */
+async function replaceInventory(deviceId: string, inv: Inventory, now: Date): Promise<Change[]> {
   const ops: ((tx: Tx) => Promise<unknown>)[] = [];
+  const changes: Change[] = [];
   if (inv.applications) {
+    const old = await prisma.installedApplication.findMany({ where: { deviceId }, select: { name: true, version: true } });
+    changes.push(...diffApps(old, inv.applications));
     const seen = new Set<string>();
     const apps = inv.applications.filter((a) => {
       const k = `${a.name}\u0000${a.version ?? ""}`;
@@ -99,6 +120,8 @@ async function replaceInventory(deviceId: string, inv: Inventory, now: Date) {
     );
   }
   if (inv.services) {
+    const old = await prisma.windowsService.findMany({ where: { deviceId }, select: { name: true, displayName: true, startType: true } });
+    changes.push(...diffServices(old, inv.services));
     const seen = new Set<string>();
     const svcs = inv.services.filter((s) => (seen.has(s.name) ? false : (seen.add(s.name), true)));
     ops.push((tx) => tx.windowsService.deleteMany({ where: { deviceId } }));
@@ -143,4 +166,5 @@ async function replaceInventory(deviceId: string, inv: Inventory, now: Date) {
   if (ops.length) await prisma.$transaction(async (tx) => {
     for (const op of ops) await op(tx);
   }, { maxWait: 20_000, timeout: 60_000 });
+  return changes;
 }

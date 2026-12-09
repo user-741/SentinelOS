@@ -18,7 +18,7 @@ export const POST = handler(async (req: Request) => {
     maintenanceMode: device.maintenanceMode,
     pendingJobs,
     latestAgentVersion: AGENT_VERSION,
-    // Ask for a full inventory every 6 hours, or immediately if we have none yet.
-    inventoryWanted: !device.postureAt || Date.now() - device.postureAt.getTime() > 6 * 3_600_000,
+    // Ask for a full inventory every hour (it feeds the change timeline), or immediately if we have none yet.
+    inventoryWanted: !device.postureAt || Date.now() - device.postureAt.getTime() > 3_600_000,
   });
 });

@@ -13,7 +13,7 @@
 param([switch]$Enroll, [string]$Token)
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '0.2.0'
+$AgentVersion = '0.3.0'
 $Root = Join-Path $env:ProgramData 'SentinelOS\Agent'
 $ConfigFile = Join-Path $Root 'config.json'
 $CredFile = Join-Path $Root 'credential.bin'
@@ -303,7 +303,7 @@ try {
 
   $body = @{ agentVersion = $AgentVersion; facts = (Get-Facts); metrics = (Get-Metrics) }
   $due = $true
-  if ($State['inventoryAt']) { $due = ((Get-Date) - [datetime]$State['inventoryAt']).TotalHours -ge 6 }
+  if ($State['inventoryAt']) { $due = ((Get-Date) - [datetime]$State['inventoryAt']).TotalHours -ge 1 }
   if ($due -or $State['inventoryWanted']) { $body.inventory = Get-Inventory; $body.posture = Get-Posture }
 
   $r = Send-Json '/api/agent/checkin' $body $credential

@@ -7,6 +7,8 @@ import { can } from "@/lib/auth/rbac";
 import { formatDateTime, relativeTime, enumLabel } from "@/lib/format";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { AlertActions } from "@/components/alert-actions";
+import { ChangesBeforeAlert } from "@/components/change-list";
+import { changesBeforeAlerts } from "@/lib/queries/changes";
 import type { Prisma } from "@/generated/prisma/client";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +42,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
     }),
     prisma.alert.groupBy({ by: ["severity"], where: { status: { not: "RESOLVED" } }, _count: true }),
   ]);
+  const changes = await changesBeforeAlerts(alerts);
   const count = (s: string) => counts.find((c) => c.severity === s)?._count ?? 0;
   const manage = can(user.role, "alerts:manage");
   const q = (patch: Record<string, string | undefined>) => {
@@ -97,7 +100,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                     <Badge tone={a.status === "RESOLVED" ? "ok" : a.status === "ACKNOWLEDGED" ? "info" : "neutral"}>{enumLabel(a.status)}</Badge>
                     {a.ticket && (
                       <Link href={`/tickets/${a.ticket.id}`}>
-                        <Badge tone="info">ticket #{a.ticket.number}</Badge>
+                        <Badge tone="info">Ticket #{a.ticket.number}</Badge>
                       </Link>
                     )}
                   </div>
@@ -111,6 +114,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                     {a.resolvedAt ? ` · resolved ${formatDateTime(a.resolvedAt)}` : ""}
                   </div>
                   {a.recommendation && a.status !== "RESOLVED" && <div className="mt-1 text-xs text-foreground/80">Suggested fix: {a.recommendation}</div>}
+                  <ChangesBeforeAlert changes={changes.get(a.id) ?? []} deviceId={a.device.id} detectedAt={a.detectedAt} />
                 </div>
                 {manage && a.status !== "RESOLVED" && <AlertActions alertId={a.id} status={a.status} hasTicket={!!a.ticket} />}
               </div>

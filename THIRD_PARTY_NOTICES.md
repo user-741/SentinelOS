@@ -22,6 +22,7 @@ as `LICENSES.chromium.html` next to the program.
 | Zod | MIT | Input validation |
 | bcryptjs | MIT | Password hashing |
 | selfsigned, node-forge | MIT / BSD-3-Clause | Generating the agent gateway's certificate |
+| qrcode, dijkstrajs, pngjs | MIT | QR code for setting up two-step sign-in |
 | class-variance-authority, clsx, tailwind-merge | Apache-2.0 / MIT / MIT | Styling utilities |
 
 PostgreSQL License: Portions Copyright (c) 1996-2025, The PostgreSQL Global Development

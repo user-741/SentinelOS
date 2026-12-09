@@ -1,3 +1,4 @@
+import { changesTextForAlert } from "@/lib/queries/changes";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -29,7 +30,7 @@ export const PATCH = handler(async (req: Request, ctx: { params: Promise<{ id: s
     const ticket = await prisma.ticket.create({
       data: {
         title: alert.title,
-        description: `${alert.description}\n\nSuggested fix: ${alert.recommendation ?? "none given"}\n\nCreated from an alert detected ${alert.detectedAt.toISOString()}.`,
+        description: `${alert.description}\n\nSuggested fix: ${alert.recommendation ?? "none given"}\n\n${await changesTextForAlert(alert)}\n\nCreated from an alert detected ${alert.detectedAt.toLocaleString("en-AU")}.`,
         priority: alert.severity === "CRITICAL" ? "HIGH" : "MEDIUM",
         deviceId: alert.deviceId,
         createdById: user.id,

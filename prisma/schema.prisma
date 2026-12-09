@@ -39,6 +39,15 @@ model User {
   failedLoginCount   Int       @default(0)
   lockedUntil        DateTime?
   lastLoginAt        DateTime?
+  /// Two-step sign-in: authenticator key, encrypted with SENTINEL_DATA_KEY.
+  totpSecret         String?
+  /// Key shown during setup, until the user confirms a code.
+  totpPendingSecret  String?
+  totpEnabledAt      DateTime?
+  /// Last accepted time step, so a code can't be used twice.
+  totpLastStep       Int?
+  /// SHA-256 hashes of unused recovery codes.
+  recoveryCodeHashes String[]  @default([])
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -154,6 +163,7 @@ model Device {
   remoteSessions   RemoteSession[]
   commandExecutions CommandExecution[]
   auditLogs        AuditLog[]
+  changes          DeviceChange[]
 
   @@index([status])
   @@index([lastSeenAt])
@@ -266,6 +276,31 @@ model InstalledApplication {
   @@unique([deviceId, name, version])
   @@index([name])
   @@index([publisher])
+}
+
+enum ChangeCategory {
+  SOFTWARE
+  SERVICE
+  SYSTEM
+  SECURITY
+  NETWORK
+}
+
+/// Something that changed on a device between two check-ins (the "What changed?" timeline).
+model DeviceChange {
+  id         String         @id @default(cuid())
+  deviceId   String
+  device     Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  detectedAt DateTime       @default(now())
+  category   ChangeCategory
+  /// installed | removed | updated | downgraded | added | startup_changed | changed | turned_on | turned_off
+  kind       String
+  subject    String
+  before     String?
+  after      String?
+
+  @@index([deviceId, detectedAt])
+  @@index([detectedAt])
 }
 
 enum ServiceState {

@@ -10,8 +10,9 @@ Monitor and support the Windows computers you look after, from one desktop app. 
 
 | Area | What you get |
 |---|---|
+| **What changed?** | SentinelOS compares every report from a PC with the one before and keeps a timeline of what changed: apps installed, updated, downgraded or removed, services added or set to a different startup type, Windows updates, security settings turned on or off, memory, disk and IP address changes. Every alert shows what changed on that PC in the 24 hours before it started, with the likeliest causes marked, and tickets created from an alert include the same list. Exportable to CSV. |
 | **Devices** | Every enrolled PC with live status (Online, Warning, Critical, Offline, Maintenance), health score, CPU, memory, disk, owner, group and tags. Search, filter, sort and export to CSV. |
-| **Device details** | 12 tabs: overview, security checks, alerts, remote commands, performance history (1 hour to 7 days), hardware, processes, installed apps, Windows services, network, event log and activity. |
+| **Device details** | 13 tabs: overview, security checks, alerts, changes, remote commands, performance history (1 hour to 7 days), hardware, processes, installed apps, Windows services, network, event log and activity. |
 | **Security posture** | Checks every PC for antivirus on and up to date, firewall on, BitLocker encryption, and recent Windows updates, with plain instructions to fix anything that fails. The dashboard shows how many PCs are compliant. |
 | **Alerts** | Raised automatically for sustained high CPU or memory, low disk space, stopped critical services, and PCs that stop checking in. Acknowledge, assign, resolve, or turn into a ticket. Alerts close themselves when the problem clears, and thresholds are adjustable. |
 | **Remote commands** | Run approved PowerShell diagnostics (disk space, network tests, DNS, services, event logs, installed software, uptime) and see the output. Restarting a service or the PC asks for confirmation. Free-form scripts are never accepted. |
@@ -20,11 +21,12 @@ Monitor and support the Windows computers you look after, from one desktop app. 
 | **Employees** | Record who uses each PC. |
 | **Audit log** | Every sign-in, change and command, recorded with who did it, when, which device and whether it worked. Exportable to CSV. |
 | **Users and roles** | Administrator, Technician and Viewer roles, enforced on the server for every action. |
+| **Two-step sign-in** | Optional sign-in codes from an authenticator app (Microsoft Authenticator, Google Authenticator, Authy and others), with 10 one-time recovery codes. Administrators can reset it for someone who lost their phone. |
 | **Backup** | Back up and restore the whole database from the File menu. |
 
 ## Get started
 
-1. **Install SentinelOS** on the computer you'll manage from. Download `SentinelOS-Setup-x.y.z.exe` from [Releases](https://github.com/user-741/SentinelOS/releases) and run it. It's a normal Windows app, with nothing else to install: it runs its own private database.
+1. **Install SentinelOS** on the computer you'll manage from. Download `SentinelOS-Setup-x.y.z.exe` from [Releases](https://github.com/user-741/SentinelOS/releases) when one is published, or [build it from source](#building-from-source). It's a normal Windows app, with nothing else to install: it runs its own private database.
 2. **Create your administrator account** on the first screen.
 3. **Add a computer.** Click **Add device**, then **Create install command**. On the PC you want to monitor, right-click Start, choose **Terminal (Admin)**, paste the command and press Enter. The PC appears within a minute.
    - Can't paste? Use **Download installer file**, copy it over on a USB stick, then right-click it and choose **Run as administrator**.
@@ -43,7 +45,7 @@ The SentinelOS agent is plain PowerShell that ships with every copy of Windows, 
 - a folder at `C:\ProgramData\SentinelOS\Agent`, readable only by administrators;
 - a scheduled task named **SentinelOS Agent**, visible in Task Scheduler, that runs every minute as SYSTEM.
 
-Every minute it reports CPU, memory, disk and network use. Every 6 hours, and a few minutes after install, it also reports installed apps, services, processes, network adapters, recent failed sign-ins and system errors, and the security checks. It runs commands only when a technician requests an approved one.
+Every minute it reports CPU, memory, disk and network use. Every hour, and a few minutes after install, it also reports installed apps, services, processes, network adapters, recent failed sign-ins and system errors, and the security checks. It runs commands only when a technician requests an approved one.
 
 It does **not** record the screen, read personal files or collect passwords, and it doesn't hide itself.
 
@@ -58,9 +60,9 @@ It does **not** record the screen, read personal files or collect passwords, and
 | Console | Listens on `127.0.0.1` only. Nothing on your network can open the sign-in page. |
 | Agent connections | A separate HTTPS port (47320) accepts only the agent's endpoints. Its certificate is generated on your computer, and its SHA-256 fingerprint is built into every install command, so agents only ever talk to your console. |
 | Enrolment | One-time codes (192-bit, single-use or limited-use, expire in 24 to 72 hours). Each PC then gets its own secret, and only a hash of it is stored. |
-| Accounts | Passwords hashed with bcrypt; lockout after 5 failed attempts; rate limiting; sessions end after inactivity, and immediately when a user is disabled or their role changes. |
+| Accounts | Passwords hashed with bcrypt; optional two-step sign-in (time-based codes, each usable once); lockout after 5 failed attempts, counting wrong codes; rate limiting; sessions end after inactivity, and immediately when a user is disabled or their role changes. |
 | Commands | Only allowlisted scripts run. Parameters are typed and validated on both the server and the PC, and are never pasted into script text. Disruptive commands need confirmation; destructive ones are administrator-only. |
-| Data at rest | The database password, certificate key and agent credentials are encrypted with Windows DPAPI. |
+| Data at rest | The database password, certificate key and agent credentials are encrypted with Windows DPAPI. Two-step keys are encrypted with AES-256-GCM using a key kept with DPAPI; recovery codes are stored only as hashes. |
 | Exports | CSV cells are protected against spreadsheet formula injection. |
 | Audit | Every privileged action is logged, and a failed audit write blocks the action. |
 
@@ -95,11 +97,12 @@ SentinelOS also runs as a normal web server (see `Dockerfile` and `docker-compos
 ## Tests
 
 ```powershell
-npm test                                   # 60 unit tests
-node tests/e2e/agent-e2e.mjs               # 49 end-to-end checks against a running app
+npm test                                   # 93 unit tests
+node tests/e2e/agent-e2e.mjs               # 60 end-to-end checks against a running app
+node tests/e2e/two-step-e2e.mjs            # 25 end-to-end checks of two-step sign-in
 ```
 
-The end-to-end suite acts exactly like a real agent. It checks enrolment, code reuse, certificate pinning, check-ins with PowerShell-shaped data, compliance, alerts opening and closing, remote commands, tickets, CSV exports, and device removal. See [docs/QA-REPORT.md](docs/QA-REPORT.md) for the latest results, including the 1,000-agent load test.
+The end-to-end suite acts exactly like a real agent. It checks enrolment, code reuse, certificate pinning, check-ins with PowerShell-shaped data, compliance, the change timeline, alerts opening and closing, remote commands, tickets, CSV exports, and device removal. See [docs/QA-REPORT.md](docs/QA-REPORT.md) for the latest results, including the 1,000-agent load test.
 
 ## License
 

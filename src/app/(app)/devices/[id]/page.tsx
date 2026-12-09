@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { CategoryIcon, CATEGORY_LABEL, ChangesBeforeAlert } from "@/components/change-list";
+import { changesBeforeAlerts } from "@/lib/queries/changes";
+import { describeChange, LOOKBACK_HOURS } from "@/lib/changes";
 import { notFound, redirect } from "next/navigation";
-import { ChevronLeft, ShieldAlert, ShieldCheck, ShieldQuestion, TerminalSquare } from "lucide-react";
+import { ChevronLeft, Download, History, ShieldAlert, ShieldCheck, ShieldQuestion, TerminalSquare } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
@@ -10,7 +13,7 @@ import { AlertActions } from "@/components/alert-actions";
 import { deviceHistory, getDevice, RANGES, type RangeKey } from "@/lib/queries/device-detail";
 import { formatBytes, formatDateTime, formatPercent, relativeTime, enumLabel } from "@/lib/format";
 import { idSchema } from "@/lib/validation";
-import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, Table, Td, Th } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Table, Td, Th } from "@/components/ui/primitives";
 import { FreshnessTag, HealthScore, StatusBadge } from "@/components/status";
 import { NetworkChart, UtilisationChart } from "@/components/charts";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -21,6 +24,7 @@ const TABS = [
   ["overview", "Overview"],
   ["security", "Security"],
   ["alerts", "Alerts"],
+  ["changes", "Changes"],
   ["commands", "Commands"],
   ["performance", "Performance"],
   ["hardware", "Hardware"],
@@ -33,7 +37,7 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; range?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; range?: string; category?: string; before?: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const id = idSchema.safeParse((await params).id);
@@ -97,13 +101,13 @@ export default async function DevicePage({ params, searchParams }: Props) {
         )}
       </div>
 
-      <nav className="mb-4 flex gap-1 overflow-x-auto border-b scrollbar-thin" aria-label="Device sections">
+      <nav className="mb-4 flex overflow-x-auto border-b scrollbar-thin" aria-label="Device sections">
         {TABS.map(([k, label]) => (
           <Link
             key={k}
             href={tabHref(k)}
             className={cn(
-              "-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors",
+              "-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm transition-colors",
               tab === k ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
@@ -210,6 +214,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
       {tab === "security" && <PostureTab posture={device.posture as PostureReport | null} reportedAt={device.postureAt} />}
       {tab === "events" && <SecurityTab id={id} />}
       {tab === "alerts" && <AlertsTab id={id} canManage={can(user.role, "alerts:manage")} />}
+      {tab === "changes" && <ChangesTab id={id} category={sp.category} before={sp.before} canExport={can(user.role, "reports:export")} />}
       {tab === "commands" &&
         (can(user.role, "commands:view") ? (
           <CommandConsole deviceId={id} canRun={can(user.role, "commands:execute")} canRunDestructive={can(user.role, "commands:destructive")} offline={status === "OFFLINE"} />
@@ -292,7 +297,7 @@ async function PerformanceBlock({ id, range }: { id: string; range: RangeKey }) 
   );
 }
 
-const NO_AGENT = "The agent has not reported this yet. Inventory is collected a few minutes after install, then every 6 hours.";
+const NO_AGENT = "The agent has not reported this yet. Inventory is collected a few minutes after install, then every hour.";
 
 async function ProcessesTab({ id }: { id: string }) {
   const snap = await prisma.processSnapshot.findFirst({ where: { deviceId: id }, orderBy: { collectedAt: "desc" } });
@@ -494,7 +499,7 @@ function PostureTab({ posture, reportedAt }: { posture: PostureReport | null; re
     return (
       <Card>
         <EmptyState icon={<ShieldQuestion />} title="No security report yet">
-          The agent sends a security report a few minutes after it is installed, then every 6 hours.
+          The agent sends a security report a few minutes after it is installed, then every hour.
         </EmptyState>
       </Card>
     );
@@ -524,6 +529,7 @@ function PostureTab({ posture, reportedAt }: { posture: PostureReport | null; re
 
 async function AlertsTab({ id, canManage }: { id: string; canManage: boolean }) {
   const alerts = await prisma.alert.findMany({ where: { deviceId: id }, orderBy: [{ status: "asc" }, { detectedAt: "desc" }], take: 100, include: { assignee: { select: { name: true } } } });
+  const changes = await changesBeforeAlerts(alerts);
   return (
     <Card>
       <CardHeader>
@@ -549,8 +555,96 @@ async function AlertsTab({ id, canManage }: { id: string; canManage: boolean }) 
                   {a.assignee ? ` · assigned to ${a.assignee.name}` : ""}
                 </div>
                 {a.recommendation && a.status !== "RESOLVED" && <div className="mt-1 text-xs text-foreground/80">Suggested fix: {a.recommendation}</div>}
+                <ChangesBeforeAlert changes={changes.get(a.id) ?? []} deviceId={id} detectedAt={a.detectedAt} />
               </div>
               {canManage && a.status !== "RESOLVED" && <AlertActions alertId={a.id} status={a.status} />}
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const CHANGE_CATEGORIES = ["SOFTWARE", "SERVICE", "SYSTEM", "SECURITY", "NETWORK"] as const;
+
+async function ChangesTab({ id, category, before, canExport }: { id: string; category?: string; before?: string; canExport: boolean }) {
+  const cat = CHANGE_CATEGORIES.find((c) => c === category);
+  const beforeDate = before && !Number.isNaN(Date.parse(before)) ? new Date(before) : undefined;
+  const windowStart = beforeDate ? new Date(beforeDate.getTime() - LOOKBACK_HOURS * 3_600_000) : undefined;
+  const rows = await prisma.deviceChange.findMany({
+    where: {
+      deviceId: id,
+      ...(cat ? { category: cat } : {}),
+      ...(beforeDate ? { detectedAt: { gte: windowStart, lte: new Date(beforeDate.getTime() + 60_000) } } : {}),
+    },
+    orderBy: { detectedAt: "desc" },
+    take: 500,
+  });
+  const link = (patch: { category?: string; before?: string }) => {
+    const p = new URLSearchParams({ tab: "changes" });
+    const next = { category: cat as string | undefined, before, ...patch };
+    if (next.category) p.set("category", next.category);
+    if (next.before) p.set("before", next.before);
+    return `/devices/${id}?${p}`;
+  };
+  const days = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const k = r.detectedAt.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    days.set(k, [...(days.get(k) ?? []), r]);
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>What changed on this PC</CardTitle>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Software, services, Windows version, security settings and network changes, compared every check-in. Kept for 180 days.
+          </p>
+        </div>
+        {canExport && (
+          <Button asChild variant="secondary" size="sm">
+            <a href={`/api/export/changes?device=${id}`}>
+              <Download /> Export CSV
+            </a>
+          </Button>
+        )}
+      </CardHeader>
+      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
+        <div className="flex flex-wrap rounded-md border bg-surface p-0.5 text-sm">
+          {[undefined, ...CHANGE_CATEGORIES].map((c) => (
+            <Link key={c ?? "all"} href={link({ category: c })} className={cn("rounded px-3 py-1", cat === c ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground")}>
+              {c ? CATEGORY_LABEL[c] : "All"}
+            </Link>
+          ))}
+        </div>
+        {beforeDate && (
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            Showing the {LOOKBACK_HOURS} hours before {formatDateTime(beforeDate)}
+            <Link href={link({ before: undefined })} className="text-primary underline underline-offset-2">
+              Show everything
+            </Link>
+          </span>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <EmptyState icon={<History />} title={beforeDate ? "Nothing changed in that window" : "No changes recorded yet"}>
+          {beforeDate ? undefined : "SentinelOS compares each report with the last one. Changes appear here after the agent's second full report, about an hour after install."}
+        </EmptyState>
+      ) : (
+        <div className="divide-y">
+          {[...days].map(([day, items]) => (
+            <div key={day} className="px-4 py-3">
+              <div className="mb-2 text-xs font-medium text-muted-foreground">{day}</div>
+              <ul className="space-y-1.5">
+                {items.map((c) => (
+                  <li key={c.id} className="flex items-center gap-2.5 text-sm">
+                    <CategoryIcon category={c.category} />
+                    <span className="min-w-0 flex-1">{describeChange(c)}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{c.detectedAt.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
         </div>

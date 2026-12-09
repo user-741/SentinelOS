@@ -10,6 +10,7 @@
  */
 import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, Notification, safeStorage, shell, Tray, type MenuItemConstructorOptions } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,6 +86,16 @@ const decrypt = (data: Buffer) => {
   if (s.startsWith("plain:")) return s.slice(6);
   return safeStorage.decryptString(data);
 };
+
+/** Key the console uses to encrypt secrets it stores in the database (two-step sign-in). Kept with DPAPI. */
+function dataKey() {
+  const file = path.join(dataDir, "data-key.bin");
+  if (fs.existsSync(file)) return decrypt(fs.readFileSync(file));
+  const key = randomBytes(32).toString("base64");
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(file, encrypt(key), { mode: 0o600 });
+  return key;
+}
 
 /* ---------- start-up ---------- */
 
@@ -170,6 +181,7 @@ async function boot() {
       SENTINEL_DESKTOP: "1",
       SENTINEL_AGENT_URLS: gateway ? gateway.urls.join(",") : "",
       SENTINEL_AGENT_FINGERPRINT: gateway?.fingerprint ?? "",
+      SENTINEL_DATA_KEY: dataKey(),
       COOKIE_SECURE: "false",
       SESSION_TTL_HOURS: "12",
       SESSION_IDLE_MINUTES: "240",

@@ -55,7 +55,7 @@ export default async function SoftwarePage({ searchParams }: { searchParams: Pro
         <Card>
           {rows.length === 0 ? (
             <EmptyState icon={<AppWindow />} title={total === 0 ? "No software inventory yet" : "Nothing matches your search"}>
-              {total === 0 ? "Agents report installed applications a few minutes after they are installed, then every 6 hours." : undefined}
+              {total === 0 ? "Agents report installed applications a few minutes after they are installed, then every hour." : undefined}
             </EmptyState>
           ) : (
             <Table>

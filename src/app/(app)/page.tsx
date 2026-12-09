@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { isDesktopApp } from "@/lib/agent-config";
+import { CategoryIcon } from "@/components/change-list";
+import { describeChange } from "@/lib/changes";
 import { GettingStarted } from "@/components/getting-started";
 import { AddDeviceButton } from "@/components/add-device";
 import { dashboardData } from "@/lib/queries/dashboard";
@@ -86,7 +88,7 @@ export default async function OverviewPage() {
               </div>
               <div className="mt-2 text-xs text-muted-foreground">
                 {d.compliance.at_risk > 0 ? (
-                  <Link href="/devices?compliance=at_risk" className="text-crit hover:underline">
+                  <Link href="/devices?compliance=at_risk" className="text-crit underline underline-offset-2">
                     {d.compliance.at_risk} at risk
                   </Link>
                 ) : (
@@ -220,14 +222,20 @@ export default async function OverviewPage() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Recently accessed devices</CardTitle>
+                <CardTitle>Recent changes</CardTitle>
               </CardHeader>
               <div className="divide-y">
-                {d.recentlyAccessed.length === 0 && <EmptyState title="No devices opened yet" />}
-                {d.recentlyAccessed.map((r) => (
-                  <Link key={r.id} href={`/devices/${r.id}`} className="flex items-center justify-between px-4 py-2.5 hover:bg-accent/40">
-                    <span className="text-sm">{r.hostname}</span>
-                    <span className="text-xs text-muted-foreground">{relativeTime(r.lastAccessedAt)}</span>
+                {d.recentChanges.length === 0 && (
+                  <EmptyState title="No changes recorded yet">Software installs, updates, service and security setting changes on your PCs appear here.</EmptyState>
+                )}
+                {d.recentChanges.map((c) => (
+                  <Link key={c.id} href={`/devices/${c.device.id}?tab=changes`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent/40">
+                    <CategoryIcon category={c.category} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm">{describeChange(c)}</div>
+                      <div className="text-xs text-muted-foreground">{c.device.hostname}</div>
+                    </div>
+                    <span className="shrink-0 text-xs text-muted-foreground">{relativeTime(c.detectedAt)}</span>
                   </Link>
                 ))}
               </div>

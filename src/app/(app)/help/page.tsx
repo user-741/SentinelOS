@@ -49,7 +49,8 @@ const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] 
       },
       { q: "What is the health score?", a: "A number from 0 to 100 that starts at 100 and drops with resource pressure, late check-ins and open critical alerts. Offline devices score 0." },
       { q: "What does “Security at risk” mean?", a: "At least one security check failed: antivirus off or out of date, firewall off, the disk not encrypted, or no Windows updates for over 35 days. The device's Security tab shows which check failed and how to fix it." },
-      { q: "How often does information update?", a: "Health readings every minute. Installed software, services, network details and security checks every 6 hours, and shortly after the agent is installed. The dashboard refreshes itself every 30 seconds." },
+      { q: "How do I find out what changed on a PC?", a: "Open the device and choose the Changes tab. SentinelOS compares every report with the one before and records software installs, updates and removals, new or changed services, Windows updates, security settings turned on or off, and network changes. Every alert also lists what changed on that PC in the 24 hours before it started, with the likeliest causes marked Likely related. Tickets created from an alert include the same list." },
+      { q: "How often does information update?", a: "Health readings every minute. Installed software, services, network details and security checks every hour, and shortly after the agent is installed. The dashboard refreshes itself every 30 seconds." },
     ],
   },
   {
@@ -64,10 +65,11 @@ const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] 
   {
     title: "Accounts, data and security",
     items: [
-      { q: "How do I add another technician?", a: <>Go to <Link href="/settings#users" className="text-primary hover:underline">Settings › Console users</Link> and click Add user. Technicians can troubleshoot devices; Viewers can only look; Administrators can also manage users, remove devices and see the audit log.</> },
+      { q: "How do I add another technician?", a: <>Go to <Link href="/settings#users" className="text-primary underline underline-offset-2">Settings › Console users</Link> and click Add user. Technicians can troubleshoot devices; Viewers can only look; Administrators can also manage users, remove devices and see the audit log.</> },
       { q: "Where is my data stored?", a: "In the desktop app, everything stays on this computer, in your SentinelOS data folder (File › Open Data Folder). Nothing is sent to the internet. Use File › Back Up Database to save a copy." },
       { q: "Is the connection to my computers secure?", a: "Yes. Agents connect over HTTPS and only trust this console's own certificate, whose fingerprint is built into the install command. Each computer gets its own secret, and only a hash of it is stored here." },
-      { q: "Who did what?", a: <>Every sign-in, change and command is recorded in the <Link href="/audit" className="text-primary hover:underline">Audit Logs</Link> (administrators only), and you can export it as CSV.</> },
+      { q: "How do I turn on two-step sign-in?", a: <>Go to <Link href="/settings#two-step" className="text-primary underline underline-offset-2">Settings › Two-step sign-in</Link>, scan the QR code with an authenticator app such as Microsoft Authenticator or Google Authenticator, and enter the code it shows. Save the 10 recovery codes: each lets you sign in once without your phone. If someone loses their phone and their codes, an administrator can reset two-step sign-in for them under Console users. After restoring a backup on a different computer, sign in with a recovery code.</> },
+      { q: "Who did what?", a: <>Every sign-in, change and command is recorded in the <Link href="/audit" className="text-primary underline underline-offset-2">Audit Logs</Link> (administrators only), and you can export it as CSV.</> },
     ],
   },
 ];

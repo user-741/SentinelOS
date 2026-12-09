@@ -45,7 +45,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
             <>
               {" "}
               · device{" "}
-              <Link href={`/devices/${t.device.id}`} className="text-primary hover:underline">
+              <Link href={`/devices/${t.device.id}`} className="text-primary underline underline-offset-2">
                 {t.device.hostname}
               </Link>
             </>

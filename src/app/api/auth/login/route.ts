@@ -6,10 +6,15 @@ import { audit } from "@/lib/audit";
 import { dummyHash, verifyPassword } from "@/lib/auth/password";
 import { clientIp, createSession } from "@/lib/auth/session";
 import { clearRateLimit, rateLimit } from "@/lib/rate-limit";
+import { decryptSecret, useRecoveryCode, verifyTotp } from "@/lib/auth/totp";
 
 const body = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(1).max(128),
+  /** 6-digit code from the authenticator app, when two-step sign-in is on. */
+  code: z.string().trim().max(12).optional(),
+  /** One of the account's recovery codes, instead of `code`. */
+  recoveryCode: z.string().trim().max(32).optional(),
 });
 
 const MAX_FAILURES = 5;
@@ -24,7 +29,7 @@ export const POST = handler(async (req: Request) => {
     return NextResponse.json({ error: "Too many sign-in attempts. Try again later." }, { status: 429, headers: { "Retry-After": String(byIp.retryAfterSec) } });
   }
 
-  const { email, password } = await parseJson(req, body);
+  const { email, password, code, recoveryCode } = await parseJson(req, body);
   const byEmail = rateLimit(`login:email:${email}`, 8, 15 * 60_000);
   if (!byEmail.ok) {
     return NextResponse.json({ error: "Too many sign-in attempts. Try again later." }, { status: 429, headers: { "Retry-After": String(byEmail.retryAfterSec) } });
@@ -42,7 +47,26 @@ export const POST = handler(async (req: Request) => {
     return NextResponse.json({ error: "This account is temporarily locked after repeated failed attempts." }, { status: 423 });
   }
 
-  const ok = user.isActive && (await verifyPassword(password, user.passwordHash));
+  const passwordOk = user.isActive && (await verifyPassword(password, user.passwordHash));
+
+  // Two-step sign-in: the password was right, now a code from the authenticator app (or a recovery code) is needed.
+  let secondStep: { ok: true; step?: number; remainingCodes?: string[] } | { ok: false; reason: string } = { ok: true };
+  if (passwordOk && user.totpEnabledAt) {
+    if (!code && !recoveryCode) return NextResponse.json({ mfaRequired: true });
+    if (recoveryCode) {
+      const remaining = useRecoveryCode(user.recoveryCodeHashes, recoveryCode);
+      secondStep = remaining ? { ok: true, remainingCodes: remaining } : { ok: false, reason: "bad_recovery_code" };
+    } else {
+      const secret = user.totpSecret ? decryptSecret(user.totpSecret) : null;
+      if (!secret) secondStep = { ok: false, reason: "key_unreadable" };
+      else {
+        const step = verifyTotp(secret, code!, user.totpLastStep);
+        secondStep = step === null ? { ok: false, reason: "bad_code" } : { ok: true, step };
+      }
+    }
+  }
+
+  const ok = passwordOk && secondStep.ok;
   if (!ok) {
     const failures = user.failedLoginCount + 1;
     await prisma.user.update({
@@ -57,14 +81,34 @@ export const POST = handler(async (req: Request) => {
       action: "auth.login",
       success: false,
       ipAddress: ip,
-      details: { reason: user.isActive ? "bad_password" : "inactive", lockout: failures >= MAX_FAILURES },
+      details: { reason: !secondStep.ok ? secondStep.reason : user.isActive ? "bad_password" : "inactive", lockout: failures >= MAX_FAILURES },
     });
+    if (passwordOk && !secondStep.ok) {
+      const message =
+        secondStep.reason === "key_unreadable"
+          ? "This account's two-step key can't be read on this computer (for example after restoring a backup). Sign in with a recovery code, or ask an administrator to turn two-step sign-in off for you."
+          : secondStep.reason === "bad_recovery_code"
+            ? "That recovery code isn't valid or has already been used."
+            : "That code isn't right. Check the time on your phone is set automatically, then try the newest code.";
+      return NextResponse.json({ error: message, mfaRequired: true }, { status: 401 });
+    }
     return NextResponse.json({ error: GENERIC }, { status: 401 });
   }
 
-  await prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() } });
+  const used: { step?: number; remainingCodes?: string[] } = secondStep.ok ? secondStep : {};
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      failedLoginCount: 0,
+      lockedUntil: null,
+      lastLoginAt: new Date(),
+      ...(used.step !== undefined ? { totpLastStep: used.step } : {}),
+      ...(used.remainingCodes ? { recoveryCodeHashes: used.remainingCodes } : {}),
+    },
+  });
   clearRateLimit(`login:email:${email}`);
   await createSession(user.id);
-  await audit({ actor: user, action: "auth.login", success: true, ipAddress: ip });
-  return NextResponse.json({ ok: true });
+  const recoveryLeft = used.remainingCodes?.length;
+  await audit({ actor: user, action: "auth.login", success: true, ipAddress: ip, details: user.totpEnabledAt ? { twoStep: recoveryLeft === undefined ? "app" : "recovery_code", recoveryCodesLeft: recoveryLeft } : undefined });
+  return NextResponse.json({ ok: true, recoveryCodesLeft: recoveryLeft });
 });

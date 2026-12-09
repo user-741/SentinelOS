@@ -10,6 +10,7 @@ export async function startBackgroundJobs() {
       const day = 86_400_000;
       await prisma.deviceMetric.deleteMany({ where: { collectedAt: { lt: new Date(Date.now() - 90 * day) } } });
       await prisma.deviceHeartbeat.deleteMany({ where: { receivedAt: { lt: new Date(Date.now() - 7 * day) } } });
+      await prisma.deviceChange.deleteMany({ where: { detectedAt: { lt: new Date(Date.now() - 180 * day) } } });
       await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
       await prisma.enrollmentToken.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 30 * day) } } });
     } catch (e) {

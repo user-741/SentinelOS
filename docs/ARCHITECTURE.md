@@ -194,8 +194,10 @@ Freshness is shown separately: **Live** (≤ 1.5 intervals), **Stale** (late but
 | Security posture, alerts (thresholds, dedupe, auto-resolve, offline sweep) | Done (0.2) |
 | Remote commands from the allowlist, with confirmation and audit | Done (0.2) |
 | Tickets, software inventory, CSV exports, backup and restore, tray | Done (0.2) |
+| Change timeline (What changed?) with alert correlation | Done (0.3) |
+| Two-step sign-in (TOTP, recovery codes, admin reset) | Done (0.3) |
 | Remote desktop through a standard protocol gateway | Not started |
-| Scheduled automation workflows, email notifications, code signing | Not started |
+| Patch management, software deployment, scheduled automation, email notifications, code signing | Not started |
 
 ### Agent data flow (0.2)
 
@@ -207,6 +209,7 @@ sequenceDiagram
   participant D as PostgreSQL
   A->>G: POST /api/agent/checkin (Bearer device credential)
   G->>C: forward (agent endpoints only)
+  C->>D: compare with last report, record DeviceChange rows
   C->>D: facts, metric, heartbeat, inventory, posture
   C->>D: evaluate alerts (open / refresh / resolve)
   C-->>A: pendingJobs, inventoryWanted

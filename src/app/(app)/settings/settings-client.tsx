@@ -95,7 +95,7 @@ export function NewUserButton({ rules }: { rules: string }) {
   );
 }
 
-export function UserRowActions({ user }: { user: { id: string; role: string; isActive: boolean } }) {
+export function UserRowActions({ user }: { user: { id: string; role: string; isActive: boolean; twoStep: boolean; name: string } }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -110,10 +110,25 @@ export function UserRowActions({ user }: { user: { id: string; role: string; isA
     <div className="flex items-center justify-end gap-2">
       {error && <span className="max-w-[220px] truncate text-xs text-crit" title={error}>{error}</span>}
       <Select value={user.role} onChange={(e) => update({ role: e.target.value })} className="h-8 text-xs" aria-label="Role">
-        <option value="ADMIN">admin</option>
-        <option value="TECHNICIAN">technician</option>
-        <option value="VIEWER">viewer</option>
+        <option value="ADMIN">Admin</option>
+        <option value="TECHNICIAN">Technician</option>
+        <option value="VIEWER">Viewer</option>
       </Select>
+      {user.twoStep && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={async () => {
+            if (!window.confirm(`Turn off two-step sign-in for ${user.name}? Do this only if they've lost their phone and recovery codes. They'll be signed out and can set it up again.`)) return;
+            setError(null);
+            const r = await apiRequest(`/api/users/${user.id}/two-step`, "DELETE");
+            if (!r.ok) return setError(r.error);
+            router.refresh();
+          }}
+        >
+          Reset two-step
+        </Button>
+      )}
       <Button variant="ghost" size="sm" onClick={() => update({ isActive: !user.isActive })}>
         {user.isActive ? "Disable" : "Enable"}
       </Button>
@@ -185,6 +200,165 @@ export function AlertRulesForm({ rules }: { rules: Rule[] }) {
       <Button variant="secondary" onClick={save} disabled={busy}>
         Save alert rules
       </Button>
+    </div>
+  );
+}
+
+/* ---------- two-step sign-in ---------- */
+
+type Setup = { secret: string; qrSvg: string };
+
+export function TwoStepCard({ enabled, recoveryCodesLeft, justUsedRecovery }: { enabled: boolean; recoveryCodesLeft: number; justUsedRecovery: number | null }) {
+  const router = useRouter();
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [mode, setMode] = useState<"idle" | "disable" | "regenerate">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function call<T>(body: Record<string, unknown>) {
+    setBusy(true);
+    setError(null);
+    const r = await apiRequest<T>("/api/account/two-step", "POST", body);
+    setBusy(false);
+    if (!r.ok) {
+      setError(r.error);
+      return null;
+    }
+    return r.data;
+  }
+
+  if (codes)
+    return (
+      <div className="space-y-3">
+        <p className="text-sm">
+          Save these recovery codes somewhere safe, like a password manager. Each one lets you sign in once if you lose your phone. They won&apos;t be shown again.
+        </p>
+        <ul className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-md border bg-background p-3 font-mono text-sm sm:max-w-sm" aria-label="Recovery codes">
+          {codes.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={() => navigator.clipboard?.writeText(codes.join("\n"))}>
+            Copy codes
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(new Blob([`SentinelOS recovery codes\nEach code works once.\n\n${codes.join("\n")}\n`], { type: "text/plain" }));
+              a.download = "SentinelOS recovery codes.txt";
+              a.click();
+              URL.revokeObjectURL(a.href);
+            }}
+          >
+            Download
+          </Button>
+          <Button size="sm" onClick={() => { setCodes(null); router.refresh(); }}>
+            I&apos;ve saved them
+          </Button>
+        </div>
+      </div>
+    );
+
+  if (setup)
+    return (
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const code = String(new FormData(e.currentTarget).get("code") ?? "");
+          const d = await call<{ recoveryCodes: string[] }>({ action: "confirm", code });
+          if (d) {
+            setSetup(null);
+            setCodes(d.recoveryCodes);
+          }
+        }}
+      >
+        <ol className="list-decimal space-y-1 pl-5 text-sm">
+          <li>Open an authenticator app on your phone, such as Microsoft Authenticator or Google Authenticator.</li>
+          <li>Add an account and scan this QR code.</li>
+          <li>Enter the 6-digit code the app shows.</li>
+        </ol>
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="size-40 shrink-0 rounded-md bg-white p-1.5 [&_svg]:size-full" role="img" aria-label="QR code for your authenticator app" dangerouslySetInnerHTML={{ __html: setup.qrSvg }} />
+          <div className="min-w-0 space-y-1 text-xs text-muted-foreground">
+            <div>Can&apos;t scan it? Enter this key in the app instead:</div>
+            <code className="block break-all rounded border bg-background px-2 py-1 font-mono text-sm text-foreground">{setup.secret.match(/.{1,4}/g)?.join(" ")}</code>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="twostep-code">Code</Label>
+            <Input id="twostep-code" name="code" required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9 ]{6,7}" maxLength={7} className="w-36 font-mono tracking-widest" placeholder="123456" />
+          </div>
+          <Button type="submit" disabled={busy}>Turn on</Button>
+          <Button type="button" variant="ghost" onClick={() => { setSetup(null); setError(null); }}>Cancel</Button>
+        </div>
+        {error && <p role="alert" className="text-sm text-crit">{error}</p>}
+      </form>
+    );
+
+  if (!enabled)
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">
+          Off. With two-step sign-in, signing in needs your password and a code from an authenticator app on your phone, so a stolen password isn&apos;t enough.
+        </p>
+        <Button
+          disabled={busy}
+          onClick={async () => {
+            const d = await call<Setup>({ action: "start" });
+            if (d) setSetup(d);
+          }}
+        >
+          Set up two-step sign-in
+        </Button>
+        {error && <p role="alert" className="text-sm text-crit">{error}</p>}
+      </div>
+    );
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm">
+        <span className="font-medium text-ok">On.</span> Signing in needs a code from your authenticator app. {recoveryCodesLeft} of 10 recovery codes left.
+      </p>
+      {justUsedRecovery !== null && (
+        <p role="status" className="rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn">
+          You signed in with a recovery code. {justUsedRecovery} left.{justUsedRecovery <= 3 ? " Create new codes now so you don't run out." : ""}
+        </p>
+      )}
+      {mode === "idle" ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setMode("regenerate")}>New recovery codes</Button>
+          <Button variant="ghost" size="sm" onClick={() => setMode("disable")}>Turn off</Button>
+        </div>
+      ) : (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const password = String(new FormData(e.currentTarget).get("password") ?? "");
+            const d = await call<{ recoveryCodes?: string[] }>({ action: mode === "disable" ? "disable" : "new-recovery-codes", password });
+            if (!d) return;
+            setMode("idle");
+            if (d.recoveryCodes) setCodes(d.recoveryCodes);
+            else router.refresh();
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="twostep-password">{mode === "disable" ? "Enter your password to turn it off" : "Enter your password to replace your recovery codes"}</Label>
+            <Input id="twostep-password" name="password" type="password" required autoComplete="current-password" className="w-64" />
+          </div>
+          <Button type="submit" variant={mode === "disable" ? "destructive" : "default"} disabled={busy}>
+            {mode === "disable" ? "Turn off" : "Create new codes"}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => { setMode("idle"); setError(null); }}>Cancel</Button>
+        </form>
+      )}
+      {error && <p role="alert" className="text-sm text-crit">{error}</p>}
     </div>
   );
 }

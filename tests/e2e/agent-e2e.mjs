@@ -63,7 +63,7 @@ async function main() {
   // 2. Gateway: serves agent scripts, hides the console
   const script = await gatewayReq("GET", "/agent/install.ps1", { fingerprint });
   check("gateway serves install.ps1 over pinned HTTPS", script.status === 200 && script.text.includes("SentinelOS Agent installer"));
-  check("gateway serves agent.ps1", (await gatewayReq("GET", "/agent/agent.ps1", { fingerprint })).text.includes("$AgentVersion = '0.2.0'"));
+  check("gateway serves agent.ps1", (await gatewayReq("GET", "/agent/agent.ps1", { fingerprint })).text.includes("$AgentVersion = '0.3.0'"));
   check("gateway does not expose the console sign-in", (await gatewayReq("POST", "/api/auth/login", { body: {}, fingerprint })).status === 404);
   check("gateway does not expose console pages", (await gatewayReq("GET", "/", { fingerprint })).status === 404);
   let pinRejected = false;
@@ -107,8 +107,8 @@ async function main() {
   check("device appears in the inventory", dev?.hostname === host);
   check("disk at 96% shows as Critical", dev?.status === "CRITICAL", dev?.status);
   check("firewall off + no BitLocker shows Security at risk", dev?.compliance === "at_risk", dev?.compliance);
-  const pages = await Promise.all(["overview", "security", "alerts", "commands", "performance", "hardware", "processes", "applications", "services", "network", "events", "activity"].map((t) => consoleReq("GET", `/devices/${dev.id}?tab=${t}`)));
-  check("all 12 device tabs load", pages.every((p) => p.status === 200), pages.map((p) => p.status).join(","));
+  const pages = await Promise.all(["overview", "security", "alerts", "changes", "commands", "performance", "hardware", "processes", "applications", "services", "network", "events", "activity"].map((t) => consoleReq("GET", `/devices/${dev.id}?tab=${t}`)));
+  check("all 13 device tabs load", pages.every((p) => p.status === 200), pages.map((p) => p.status).join(","));
   check("security tab explains the failed checks", pages[1].text.includes("Firewall on") && pages[1].text.includes("How to fix"));
   check("software inventory lists Chrome", (await consoleReq("GET", "/software?q=Chrome")).text.includes("Google Chrome"));
 
@@ -123,6 +123,31 @@ async function main() {
   await gatewayReq("POST", "/api/agent/checkin", { body: okBody, credential: cred, fingerprint });
   const after = await consoleReq("GET", "/alerts");
   check("alerts close themselves when the problem clears", !after.text.includes(`Low disk space on ${host}`) && !after.text.includes(`Defender Antivirus Service stopped on ${host}`));
+
+  // 5b. "What changed?" timeline
+  const changedBody = {
+    ...okBody,
+    facts: { ...facts(host, 50), osBuild: "26100.2894", ipAddress: "192.168.1.77" },
+    inventory: {
+      applications: [{ name: "Google Chrome", version: "132.0.6834.83", publisher: "Google LLC", installDate: "20250115" }, { name: "AnyDesk", version: "9.0.4", publisher: "AnyDesk Software GmbH", installDate: "" }],
+      services: [{ name: "WinDefend", displayName: "Microsoft Defender Antivirus Service", state: "Running", startType: "Automatic" }, { name: "AnyDesk", displayName: "AnyDesk Service", state: "Running", startType: "Automatic" }],
+    },
+    posture: { ...body.posture, defender: { ...body.posture.defender, realTimeProtection: false }, firewall: { domain: true, private: true, public: true }, updates: { ...body.posture.updates, lastInstalledKb: "KB5050009" } },
+  };
+  check("check-in with changes accepted", (await gatewayReq("POST", "/api/agent/checkin", { body: changedBody, credential: cred, fingerprint })).status === 200);
+  const chCsv = (await consoleReq("GET", `/api/export/changes?device=${dev.id}`)).text;
+  check("software update, install and removal are recorded", chCsv.includes("Google Chrome updated (131.0.6778.140 to 132.0.6834.83)") && chCsv.includes("AnyDesk installed (9.0.4)") && chCsv.includes("7-Zip 24.08 (x64) removed"), chCsv.slice(0, 300));
+  check("new and removed services are recorded", chCsv.includes("AnyDesk Service (AnyDesk) added") && chCsv.includes("Print Spooler (Spooler) removed"));
+  check("Windows update is recorded", chCsv.includes("Windows updated (24H2 build 26100.2605 to 24H2 build 26100.2894)") && chCsv.includes("Windows update KB5050009 installed,"));
+  check("security settings turned on and off are recorded", chCsv.includes("Firewall (Public) turned on") && chCsv.includes("Real-time protection turned off"));
+  check("IP address change is recorded", chCsv.includes("IP address changed (192.168.1.50 to 192.168.1.77)"));
+  const rowsBefore = chCsv.trim().split("\n").length;
+  await gatewayReq("POST", "/api/agent/checkin", { body: changedBody, credential: cred, fingerprint });
+  const rowsAfter = (await consoleReq("GET", `/api/export/changes?device=${dev.id}`)).text.trim().split("\n").length;
+  check("an unchanged report records nothing new", rowsAfter === rowsBefore, `${rowsBefore} then ${rowsAfter}`);
+  const chTab = await consoleReq("GET", `/devices/${dev.id}?tab=changes`);
+  check("Changes tab shows the timeline", chTab.status === 200 && chTab.text.includes("Google Chrome updated") && chTab.text.includes("What changed on this PC"));
+  check("Changes tab filters by category", !(await consoleReq("GET", `/devices/${dev.id}?tab=changes&category=SECURITY`)).text.includes("Google Chrome updated"));
 
   // 6. Remote commands
   const cmds = await consoleReq("GET", `/api/devices/${dev.id}/commands`);
@@ -152,6 +177,11 @@ async function main() {
   const fromAlert = await consoleReq("PATCH", `/api/alerts/${disk.id}`, { createTicket: true });
   check("create a ticket from an alert", fromAlert.status === 200 && !!fromAlert.json?.ticketId);
   const acked = (await consoleReq("GET", `/api/alerts?deviceId=${dev.id}`)).json.alerts.find((x) => x.id === disk.id);
+  const mine = (await consoleReq("GET", "/alerts?view=mine")).text;
+  const devAlerts = (await consoleReq("GET", `/devices/${dev.id}?tab=alerts`)).text;
+  check("alert shows what changed before it", [mine, devAlerts].every((t) => t.includes("What changed in the 24 hours before this") && t.includes("Likely related")), [mine, devAlerts].map((t) => [t.includes("What changed in the 24 hours before this"), t.includes("Likely related"), t.includes("No changes recorded on this PC")].join("/")).join(" | "));
+  const tkText = (await consoleReq("GET", `/tickets/${fromAlert.json.ticketId}`)).text;
+  check("ticket from an alert lists the changes before it", tkText.includes("Changes on this device in the 24 hours before the alert") && tkText.includes("AnyDesk"), tkText.slice(0, 200));
   check("acknowledged alert is assigned and linked to the ticket", acked.status === "ACKNOWLEDGED" && !!acked.assigneeId && acked.ticketId === fromAlert.json.ticketId);
   check("resolve an alert", (await consoleReq("PATCH", `/api/alerts/${disk.id}`, { status: "RESOLVED" })).status === 200);
   const t = await consoleReq("POST", "/api/tickets", { title: `Disk full on ${host}`, description: "User reports they cannot save files.", priority: "HIGH", deviceId: dev.id });
@@ -168,6 +198,7 @@ async function main() {
   check("software CSV export downloads", (await consoleReq("GET", "/api/export/software")).text.includes("Google Chrome"));
 
   // 9. Removal: agent is told to uninstall itself
+  if (process.env.KEEP_DEVICE) return console.log(`Kept ${host} (${dev.id}) for inspection.`);
   check("remove device requires typing the hostname", (await consoleReq("DELETE", `/api/devices/${dev.id}`, { confirmHostname: "wrong" })).status === 422);
   check("remove device", (await consoleReq("DELETE", `/api/devices/${dev.id}`, { confirmHostname: host })).status === 200);
   check("removed device's agent gets 410 Gone and uninstalls", (await gatewayReq("POST", "/api/agent/checkin", { body, credential: cred, fingerprint })).status === 410);
