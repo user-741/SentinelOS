@@ -324,9 +324,16 @@ app.on("before-quit", (e) => {
   e.preventDefault();
   shutdown().finally(() => app.exit(0));
 });
-app.on("window-all-closed", () => app.quit());
+app.on("window-all-closed", () => {
+  log("All windows closed, quitting");
+  app.quit();
+});
 // Termination signals take the same clean path as Exit (Windows log-off is handled on the window).
-for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(sig, () => app.quit());
+for (const sig of ["SIGTERM", "SIGINT"] as const)
+  process.on(sig, () => {
+    log(`Received ${sig}, quitting`);
+    app.quit();
+  });
 
 function fatal(err: unknown) {
   log(`FATAL: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);

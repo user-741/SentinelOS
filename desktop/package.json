@@ -4,5 +4,7 @@
   "version": "0.1.0",
   "description": "Build configuration for the SentinelOS desktop app (the app itself lives in ./app)",
   "license": "MIT",
-  "author": { "name": "Latif Naderi" }
+  "author": {
+    "name": "Latif Naderi"
+  }
 }

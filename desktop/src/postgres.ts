@@ -8,7 +8,7 @@
  * - pg_ctl is used to start and stop the server because on Windows it drops administrator
  *   privileges automatically, which PostgreSQL requires.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -89,6 +89,31 @@ async function waitForConnection(url: string, timeoutMs: number) {
   throw new Error(`PostgreSQL did not accept connections in time: ${String(last)}`);
 }
 
+/**
+ * Runs `pg_ctl start` and resolves when pg_ctl itself exits.
+ * The server it launches keeps running in the background and, on Windows, inherits
+ * pg_ctl's output handles, so waiting for those to close (as execFile does) would hang
+ * forever. Output already goes to the log file (-l), so stdio is not captured.
+ */
+function pgCtlStart(bin: string, args: string[]) {
+  return new Promise<void>((resolve, reject) => {
+    const child = spawn(bin, args, { windowsHide: true, stdio: "ignore" });
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error("pg_ctl start timed out"));
+    }, 90_000);
+    child.once("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(`pg_ctl start failed with exit code ${code}. See postgres.log in the logs folder.`));
+    });
+  });
+}
+
 export async function startPostgres(o: PgOptions, log: (m: string) => void): Promise<PgHandle> {
   fs.mkdirSync(o.dataDir, { recursive: true });
   fs.mkdirSync(o.logDir, { recursive: true });
@@ -120,11 +145,7 @@ export async function startPostgres(o: PgOptions, log: (m: string) => void): Pro
   const serverOpts = [`-p ${port}`, "-c listen_addresses=127.0.0.1", "-c max_connections=40", "-c shared_buffers=64MB"];
   if (!isWin) serverOpts.push("-c unix_socket_directories=''");
   log("Starting the local database…");
-  await run(
-    exe(o.binDir, "pg_ctl"),
-    ["start", "-D", pgdata, "-l", path.join(o.logDir, "postgres.log"), "-w", "-t", "60", "-o", serverOpts.join(" ")],
-    opts
-  );
+  await pgCtlStart(exe(o.binDir, "pg_ctl"), ["start", "-D", pgdata, "-l", path.join(o.logDir, "postgres.log"), "-w", "-t", "60", "-o", serverOpts.join(" ")]);
 
   const url = (db: string) => `postgresql://${USER}:${encodeURIComponent(password)}@127.0.0.1:${port}/${db}`;
   await waitForConnection(url("postgres"), 30_000);
