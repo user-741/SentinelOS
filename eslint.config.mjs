@@ -1,6 +1,6 @@
 import { FlatCompat } from "@eslint/eslintrc";
 const compat = new FlatCompat({ baseDirectory: import.meta.dirname });
 export default [
-  { ignores: ["src/generated/**", ".next/**", "agent/**"] },
+  { ignores: ["src/generated/**", ".next/**", "agent/**", "desktop/app/**", "desktop/stage/**", "desktop/dist/**", "desktop/vendor/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
 ];

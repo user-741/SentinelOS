@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>SentinelOS</title>
+<style>
+  html,body{height:100%;margin:0}
+  body{display:grid;place-items:center;background:#0f1218;color:#e6e9ee;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+  .c{text-align:center}
+  img{width:72px;height:72px}
+  h1{font-size:20px;font-weight:600;margin:18px 0 4px;letter-spacing:-.01em}
+  p{color:#8b93a1;font-size:13px;margin:0}
+  .bar{width:220px;height:3px;background:#1f242d;border-radius:3px;margin:22px auto 12px;overflow:hidden}
+  .bar i{display:block;width:40%;height:100%;background:#3b8cf0;border-radius:3px;animation:s 1.2s ease-in-out infinite}
+  @keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+  #status{min-height:18px}
+</style>
+</head>
+<body>
+<div class="c">
+  <img src="icon.png" alt="" />
+  <h1>SentinelOS</h1>
+  <p>Endpoint monitoring and remote IT support</p>
+  <div class="bar"><i></i></div>
+  <p id="status">Starting…</p>
+</div>
+<script>window.setStatus = (t) => { document.getElementById("status").textContent = t; };</script>
+</body>
+</html>

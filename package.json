@@ -16,7 +16,12 @@
     "demo:seed": "tsx scripts/demo-seed.ts",
     "demo:simulate": "tsx scripts/demo-simulate.ts",
     "demo:clear": "tsx scripts/demo-clear.ts",
-    "user:create": "tsx scripts/create-user.ts"
+    "user:create": "tsx scripts/create-user.ts",
+    "desktop:icons": "node desktop/scripts/make-icons.mjs",
+    "desktop:fetch-postgres": "node desktop/scripts/fetch-postgres.mjs",
+    "desktop:stage": "node desktop/build.mjs",
+    "desktop:dev": "npm run build && node desktop/scripts/fetch-postgres.mjs && node desktop/build.mjs && electron desktop/app",
+    "desktop:build:win": "npm run build && node desktop/scripts/fetch-postgres.mjs win32 x64 && node desktop/build.mjs win32 x64 && electron-builder --projectDir desktop --win --x64 --publish never"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -46,6 +51,9 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.7.1",
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
     "postcss": "^8.5.34",
@@ -54,5 +62,14 @@
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
-  }
+  },
+  "license": "MIT",
+  "author": {
+    "name": "Latif Naderi"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/user-741/SentinelOS.git"
+  },
+  "homepage": "https://github.com/user-741/SentinelOS"
 }

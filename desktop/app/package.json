@@ -1,0 +1,13 @@
+{
+  "name": "sentinelos",
+  "productName": "SentinelOS",
+  "version": "0.1.0",
+  "description": "Endpoint monitoring and remote IT support for Windows fleets",
+  "author": {
+    "name": "Latif Naderi"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/user-741/SentinelOS",
+  "main": "main.mjs",
+  "type": "module"
+}

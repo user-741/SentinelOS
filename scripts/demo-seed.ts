@@ -4,11 +4,12 @@
  * Re-running replaces previous simulated data. Real devices are never touched.
  */
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import type { PrismaClient } from "../src/generated/prisma/client.ts";
 import { db } from "./_db.ts";
 import { DEMO_DEVICES, DEMO_EMPLOYEES, GROUP_MARKER, diskBaseFor, rng, sample } from "./demo-profiles.ts";
 import { clearSimulated } from "./demo-clear.ts";
 
-const prisma = db();
 const GB = 1024 ** 3;
 const DAYS = 7;
 const STEP_MIN = 5;
@@ -51,8 +52,8 @@ const SERVICES: [string, string, string, boolean][] = [
 
 const PROCS = ["System", "svchost.exe", "explorer.exe", "msedge.exe", "OUTLOOK.EXE", "Teams.exe", "MsMpEng.exe", "SearchIndexer.exe", "dwm.exe", "SentinelAgent.exe", "WINWORD.EXE", "EXCEL.EXE", "chrome.exe", "RuntimeBroker.exe", "lsass.exe"];
 
-async function main() {
-  console.log("Clearing previous simulated data…");
+export async function runDemoSeed(prisma: PrismaClient, log: (msg: string) => void = console.log) {
+  log("Clearing previous simulated data…");
   await clearSimulated(prisma);
 
   const admin = await prisma.user.findFirst({ where: { role: { name: "ADMIN" } }, orderBy: { createdAt: "asc" } });
@@ -219,18 +220,22 @@ async function main() {
     ];
     for (const t of tickets) await prisma.ticket.create({ data: { ...t, createdById: admin.id, assigneeId: admin.id, isSimulated: true, createdAt: new Date(now - 5 * 3_600_000) } });
   } else {
-    console.log("No administrator exists yet, so demo tickets were skipped. Run `npm run db:seed` first.");
+    log("No administrator exists yet, so demo tickets were skipped.");
   }
 
   await prisma.auditLog.create({ data: { action: "demo.seed", actorEmail: "system", success: true, details: { devices: DEMO_DEVICES.length, days: DAYS } } });
   const count = await prisma.deviceMetric.count({ where: { device: { isSimulated: true } } });
-  console.log(`Created ${DEMO_DEVICES.length} simulated devices with ${count.toLocaleString()} metric samples.`);
-  console.log("Run `npm run demo:simulate` to keep them reporting live, and switch the console to the Simulated environment.");
+  log(`Created ${DEMO_DEVICES.length} simulated devices with ${count.toLocaleString()} metric samples.`);
+  return { devices: DEMO_DEVICES.length, metrics: count };
 }
 
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const prisma = db();
+  runDemoSeed(prisma)
+    .then(() => console.log("Run `npm run demo:simulate` to keep them reporting live, and switch the console to the Simulated environment."))
+    .catch((e) => {
+      console.error(e);
+      process.exit(1);
+    })
+    .finally(() => prisma.$disconnect());
+}

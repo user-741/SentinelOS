@@ -1,8 +1,10 @@
 # SentinelOS
 
-Endpoint monitoring and remote IT support for Windows fleets, as a website and an installable app. One console to see every enrolled computer, spot the ones in trouble, dig into why, and (in later phases) fix them with approved, audited actions.
+Endpoint monitoring and remote IT support for Windows fleets, as a Windows desktop app, a website and an installable web app. One console to see every enrolled computer, spot the ones in trouble, dig into why, and (in later phases) fix them with approved, audited actions.
 
 ![Overview dashboard](docs/screenshots/03-overview.png)
+
+[![Desktop app](https://github.com/user-741/SentinelOS/actions/workflows/desktop-release.yml/badge.svg)](https://github.com/user-741/SentinelOS/actions/workflows/desktop-release.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 > **Status: Phase 1 of 7 complete.** The console, database, authentication, role-based access, audit trail, dashboard and device inventory are built and tested. The Windows agent is Phase 2. Until then, real devices cannot enrol, and you can explore everything with the clearly labelled **Simulated** environment. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design and roadmap.
 
@@ -71,7 +73,27 @@ npm start
 
 Set `COOKIE_SECURE=true` when serving over HTTPS.
 
-## Install as an app
+## Windows desktop app
+
+SentinelOS ships as a native Windows program. It runs its own private PostgreSQL database in the background, so there is nothing else to install: no Docker, no Node.js, no setup scripts.
+
+1. Download **SentinelOS-Setup-x.y.z.exe** from the [Releases page](https://github.com/user-741/SentinelOS/releases).
+2. Run it. The installer shows the MIT licence, lets you choose the folder, and adds Start menu and desktop shortcuts.
+3. Open **SentinelOS**. The first launch creates the database (a few seconds) and shows a screen to create your administrator account.
+4. To explore with sample data, use **Demo > Load Demo Environment** in the menu bar, then click **Simulated** in the top bar.
+
+| | |
+|---|---|
+| Data and database | `%APPDATA%\SentinelOS\data` (kept when you uninstall) |
+| Logs | `%APPDATA%\SentinelOS\logs` (File > Open Logs Folder) |
+| Network | The database and console listen on `127.0.0.1` only |
+| Database password | Generated on first run and stored encrypted with Windows DPAPI |
+
+The installer is not code-signed yet, so SmartScreen may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+**Building it yourself** (on Windows): `npm ci`, `npx prisma generate`, then `npm run desktop:build:win`. The installer appears in `desktop/dist`. Pushing a tag such as `v0.1.0` runs the same build on GitHub Actions, launches the app to check it starts, and publishes the installer as a GitHub Release.
+
+## Install as a web app
 
 SentinelOS is a progressive web app, so the same server gives you both the website and the app. No app store or extra build is needed.
 
@@ -158,3 +180,8 @@ More are in [docs/screenshots](docs/screenshots).
 ## Project structure
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#2-repository-structure).
+
+## License
+
+SentinelOS is released under the [MIT License](LICENSE). Copyright (c) 2026 Latif Naderi.
+Bundled open-source components and their licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

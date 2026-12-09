@@ -10,3 +10,9 @@ agent/**/obj
 __pycache__
 *.tsbuildinfo
 next-env.d.ts
+desktop/vendor
+desktop/stage
+desktop/dist
+desktop/app/main.mjs
+desktop/app/main.mjs.LEGAL.txt
+desktop/app/package-lock.json

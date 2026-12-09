@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * Cheap edge gate: unauthenticated browsers are sent to /login.
  * The real session check (hash lookup, expiry, role) happens server-side on every request.
  */
-const PUBLIC = ["/login", "/api/auth/login", "/api/health", "/manifest.webmanifest", "/sw.js", "/offline.html", "/icons"];
+const PUBLIC = ["/login", "/setup", "/api/setup", "/api/auth/login", "/api/health", "/manifest.webmanifest", "/sw.js", "/offline.html", "/icons"];
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

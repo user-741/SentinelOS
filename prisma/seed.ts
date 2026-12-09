@@ -5,34 +5,19 @@
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db } from "../scripts/_db.ts";
-import { COMMAND_TEMPLATES } from "./command-templates.ts";
+import { seedBase } from "./seed-core.ts";
 
 const prisma = db();
 
 async function main() {
-  const roles = [
-    { name: "ADMIN" as const, description: "Full control, including users, enrollment, destructive actions and audit" },
-    { name: "TECHNICIAN" as const, description: "Monitor and troubleshoot devices, run approved diagnostics" },
-    { name: "VIEWER" as const, description: "Read-only access to dashboards and inventory" },
-  ];
-  for (const r of roles) await prisma.role.upsert({ where: { name: r.name }, update: { description: r.description }, create: r });
-
-  const rules = [
-    { type: "HIGH_CPU" as const, threshold: 90, durationSec: 300, severity: "WARNING" as const },
-    { type: "HIGH_MEMORY" as const, threshold: 90, durationSec: 300, severity: "WARNING" as const },
-    { type: "LOW_DISK" as const, threshold: 10, durationSec: 0, severity: "CRITICAL" as const },
-    { type: "DEVICE_OFFLINE" as const, threshold: 3, durationSec: 0, severity: "WARNING" as const },
-    { type: "SERVICE_STOPPED" as const, threshold: 1, durationSec: 60, severity: "CRITICAL" as const },
-    { type: "AGENT_SILENT" as const, threshold: 10, durationSec: 0, severity: "WARNING" as const },
-  ];
-  for (const r of rules) await prisma.alertRule.upsert({ where: { type: r.type }, update: {}, create: r });
-
-  for (const t of COMMAND_TEMPLATES) {
-    await prisma.commandTemplate.upsert({ where: { key: t.key }, update: { ...t, parameters: t.parameters }, create: { ...t, parameters: t.parameters } });
-  }
+  await seedBase(prisma);
 
   if ((await prisma.user.count()) === 0) {
     const email = (process.env.ADMIN_EMAIL || "admin@sentinelos.local").toLowerCase();
+    if (!process.env.ADMIN_PASSWORD && process.env.SENTINEL_SETUP_IN_BROWSER === "true") {
+      console.log("No users yet. Open the console to create the first administrator at /setup.");
+      return;
+    }
     const generated = !process.env.ADMIN_PASSWORD;
     const password = process.env.ADMIN_PASSWORD || `${randomBytes(12).toString("base64url")}-Aa1!`;
     const admin = await prisma.role.findUniqueOrThrow({ where: { name: "ADMIN" } });

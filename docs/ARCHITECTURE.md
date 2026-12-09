@@ -55,6 +55,7 @@ flowchart LR
 | Agent | C# .NET 8 Windows Service (Phase 2) | First-class access to WMI/CIM, performance counters, the service control manager and the event log; ships as a single signed executable. |
 | Remote desktop | Established protocol through an open-source gateway (Phase 5) | The brief forbids inventing a streaming protocol. Leading option: Apache Guacamole (`guacd`) brokering RDP/VNC, with per-session one-time credentials and an on-device consent prompt raised by the agent. |
 | Charts | Recharts | Declarative, themeable, no paid licence. |
+| Desktop app | Electron shell + bundled PostgreSQL 18 + the Next.js standalone server | A real Windows program (installer, Start menu, own window and menus) with zero prerequisites. The database runs on 127.0.0.1 with a generated password kept in Windows DPAPI; the console runs on a local port inside the app window. Built and smoke-tested on GitHub Actions (`windows-latest`). |
 | Website + app | Progressive Web App (web manifest + service worker) | One codebase serves the website and an installable app on Windows, macOS, Android and iOS, with no store fees and instant updates. The service worker caches only static assets and an offline page; authenticated pages and API data are never written to disk. A packaged desktop wrapper (Tauri) can be added later if a native installer is needed. |
 
 ---
@@ -97,6 +98,7 @@ sentinelos/
 │   │   └── validation.ts        # Zod schemas for every write
 │   └── middleware.ts            # Unauthenticated redirect at the edge
 ├── tests/                       # Vitest unit tests + live-server integration suite
+├── desktop/                     # Windows desktop app: Electron main process, packaging, bundled PostgreSQL
 ├── docs/                        # This file, screenshots
 ├── docker-compose.yml           # Postgres + Redis (+ optional app container)
 └── Dockerfile

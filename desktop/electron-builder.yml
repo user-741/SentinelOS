@@ -1,0 +1,43 @@
+appId: io.github.user741.sentinelos
+productName: SentinelOS
+copyright: Copyright © 2026 Latif Naderi
+electronVersion: 45.6.2
+directories:
+  app: app
+  output: dist
+  buildResources: build
+files:
+  - "**/*"
+  - "!**/*.map"
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+electronLanguages: [en-US, en-GB]
+extraResources:
+  # Copied as one folder so server/node_modules is kept (electron-builder drops only a top-level node_modules).
+  - from: stage
+    to: .
+    filter: ["**/*", "**/node_modules/**", "**/.next/**"]
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  executableName: SentinelOS
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  license: ../LICENSE
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: SentinelOS
+  deleteAppDataOnUninstall: false
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  uninstallDisplayName: SentinelOS
+  artifactName: SentinelOS-Setup-${version}.${ext}
+linux:
+  target: [dir]
+  icon: build/icon.png
+  category: System

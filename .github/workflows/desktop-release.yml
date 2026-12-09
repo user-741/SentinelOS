@@ -1,0 +1,81 @@
+name: Desktop app
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Build, smoke-test and release (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate database client
+        run: npx prisma generate
+
+      - name: Type-check, lint and unit tests
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+
+      - name: Build Windows installer
+        run: npm run desktop:build:win
+
+      - name: Smoke test (launch the app and wait for the console)
+        shell: pwsh
+        run: |
+          $exe = "desktop/dist/win-unpacked/SentinelOS.exe"
+          $log = Join-Path $env:APPDATA "SentinelOS/logs/main.log"
+          $p = Start-Process -FilePath $exe -PassThru
+          $ready = $false
+          for ($i = 0; $i -lt 90; $i++) {
+            Start-Sleep -Seconds 2
+            if ((Test-Path $log) -and (Select-String -Path $log -Pattern "Console ready at (http://\S+)" -Quiet)) { $ready = $true; break }
+            if ((Test-Path $log) -and (Select-String -Path $log -Pattern "FATAL" -Quiet)) { break }
+          }
+          if (Test-Path $log) { Get-Content $log }
+          if (-not $ready) {
+            Get-ChildItem (Join-Path $env:APPDATA "SentinelOS/logs") | ForEach-Object { "---- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+            throw "SentinelOS did not start"
+          }
+          $url = (Select-String -Path $log -Pattern "Console ready at (http://\S+)").Matches[-1].Groups[1].Value
+          $health = Invoke-RestMethod "$url/api/health"
+          if ($health.database -ne "up") { throw "Health check failed" }
+          $setup = Invoke-WebRequest "$url/setup" -UseBasicParsing
+          if ($setup.StatusCode -ne 200) { throw "First-run setup page did not load" }
+          Write-Host "Smoke test passed: $url is healthy and shows first-run setup"
+          Stop-Process -Id $p.Id
+          Start-Sleep -Seconds 5
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: SentinelOS-Windows-Installer
+          path: desktop/dist/SentinelOS-Setup-*.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $installer = Get-ChildItem desktop/dist/SentinelOS-Setup-*.exe | Select-Object -First 1
+          gh release create "${{ github.ref_name }}" $installer.FullName `
+            --title "SentinelOS ${{ github.ref_name }}" `
+            --notes-file desktop/RELEASE_NOTES.md
