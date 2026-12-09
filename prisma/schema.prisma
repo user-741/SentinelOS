@@ -5,6 +5,8 @@
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
+  // CommonJS output resolves its own folder at runtime, so a build made on one OS runs on another.
+  moduleFormat = "cjs"
 }
 
 datasource db {
