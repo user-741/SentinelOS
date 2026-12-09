@@ -142,7 +142,7 @@ export async function startPostgres(o: PgOptions, log: (m: string) => void): Pro
   }
 
   const port = await freePort(PREFERRED_PORT);
-  const serverOpts = [`-p ${port}`, "-c listen_addresses=127.0.0.1", "-c max_connections=40", "-c shared_buffers=64MB"];
+  const serverOpts = [`-p ${port}`, "-c listen_addresses=127.0.0.1", "-c max_connections=100", "-c shared_buffers=128MB"];
   if (!isWin) serverOpts.push("-c unix_socket_directories=''");
   log("Starting the local database…");
   await pgCtlStart(exe(o.binDir, "pg_ctl"), ["start", "-D", pgdata, "-l", path.join(o.logDir, "postgres.log"), "-w", "-t", "60", "-o", serverOpts.join(" ")]);

@@ -1,0 +1,99 @@
+import Link from "next/link";
+import { Card, PageHeader } from "@/components/ui/primitives";
+import { THRESHOLDS } from "@/lib/device-status";
+
+export const metadata = { title: "Help" };
+
+const SECTIONS: { title: string; items: { q: string; a: React.ReactNode }[] }[] = [
+  {
+    title: "Adding and removing computers",
+    items: [
+      {
+        q: "How do I add a computer?",
+        a: (
+          <>
+            Click <strong>Add device</strong> at the top of any page, then <strong>Create install command</strong>. On the computer you want to add, open PowerShell as an administrator and paste the command. It appears in Devices within a minute. If you can&apos;t paste, download the installer file instead and run it as administrator.
+          </>
+        ),
+      },
+      { q: "Which computers are supported?", a: "Windows 10, Windows 11 and Windows Server 2016 or later, 64-bit. The agent uses only the PowerShell that comes with Windows, so there's nothing else to install." },
+      {
+        q: "What does the agent install?",
+        a: (
+          <>
+            A folder at <code>C:\ProgramData\SentinelOS\Agent</code>, readable only by administrators, and a scheduled task named <strong>SentinelOS Agent</strong> that runs every minute. You can see both in File Explorer and Task Scheduler. It does not hide itself, record the screen or read personal files.
+          </>
+        ),
+      },
+      {
+        q: "How do I remove a computer?",
+        a: (
+          <>
+            Open the device, then choose <strong>Remove device</strong> under Manage. The agent uninstalls itself the next time it checks in. To remove the agent by hand, run <code>C:\ProgramData\SentinelOS\Agent\uninstall.ps1</code> as administrator.
+          </>
+        ),
+      },
+      { q: "Can I add many computers at once?", a: "Yes. In Add device, choose “Up to 10” or “Up to 50” computers. The same command then works on each of them until it expires." },
+    ],
+  },
+  {
+    title: "Understanding what you see",
+    items: [
+      {
+        q: "What do Online, Warning, Critical and Offline mean?",
+        a: (
+          <>
+            <strong>Online</strong>: checking in normally. <strong>Warning</strong>: CPU or memory at {THRESHOLDS.cpu.warn}% or more, or disk {THRESHOLDS.disk.warn}% full. <strong>Critical</strong>: CPU or memory at {THRESHOLDS.cpu.crit}% or more, disk {THRESHOLDS.disk.crit}% full, or a critical alert is open. <strong>Offline</strong>: no check-in for 3 minutes. <strong>Maintenance</strong>: you paused alerts for this device.
+          </>
+        ),
+      },
+      { q: "What is the health score?", a: "A number from 0 to 100 that starts at 100 and drops with resource pressure, late check-ins and open critical alerts. Offline devices score 0." },
+      { q: "What does “Security at risk” mean?", a: "At least one security check failed: antivirus off or out of date, firewall off, the disk not encrypted, or no Windows updates for over 35 days. The device's Security tab shows which check failed and how to fix it." },
+      { q: "How often does information update?", a: "Health readings every minute. Installed software, services, network details and security checks every 6 hours, and shortly after the agent is installed. The dashboard refreshes itself every 30 seconds." },
+    ],
+  },
+  {
+    title: "Fixing problems",
+    items: [
+      { q: "How do I run a command on a computer?", a: "Open the device and go to Commands. Pick an approved command, fill in any fields and click Run. The result usually arrives within a minute. Commands that change the computer, like restarting it, ask you to confirm first." },
+      { q: "Can I run my own PowerShell script?", a: "No. Only commands on the approved list can run. This stops a mistyped or malicious script from reaching every computer, and every run is logged with your name." },
+      { q: "What should I do with an alert?", a: "Acknowledge it so your team knows someone is on it, follow the suggested fix, and resolve it, or create a ticket if it needs more work. Most alerts close on their own when the problem clears." },
+      { q: "A computer shows Offline but it's switched on", a: "Check that it's connected to the network and can reach this computer. Make sure SentinelOS is running here (look for its icon in the system tray). On the computer, check the SentinelOS Agent task in Task Scheduler and the log at C:\\ProgramData\\SentinelOS\\Agent\\agent.log." },
+    ],
+  },
+  {
+    title: "Accounts, data and security",
+    items: [
+      { q: "How do I add another technician?", a: <>Go to <Link href="/settings#users" className="text-primary hover:underline">Settings › Console users</Link> and click Add user. Technicians can troubleshoot devices; Viewers can only look; Administrators can also manage users, remove devices and see the audit log.</> },
+      { q: "Where is my data stored?", a: "In the desktop app, everything stays on this computer, in your SentinelOS data folder (File › Open Data Folder). Nothing is sent to the internet. Use File › Back Up Database to save a copy." },
+      { q: "Is the connection to my computers secure?", a: "Yes. Agents connect over HTTPS and only trust this console's own certificate, whose fingerprint is built into the install command. Each computer gets its own secret, and only a hash of it is stored here." },
+      { q: "Who did what?", a: <>Every sign-in, change and command is recorded in the <Link href="/audit" className="text-primary hover:underline">Audit Logs</Link> (administrators only), and you can export it as CSV.</> },
+    ],
+  },
+];
+
+export default function HelpPage() {
+  return (
+    <div className="mx-auto max-w-[900px]">
+      <PageHeader title="Help" description="Answers to the questions people ask most." />
+      <div className="space-y-6">
+        {SECTIONS.map((s) => (
+          <section key={s.title}>
+            <h2 className="mb-2 text-sm font-semibold text-muted-foreground">{s.title}</h2>
+            <Card className="divide-y">
+              {s.items.map((i) => (
+                <details key={i.q} className="group px-4 py-3">
+                  <summary className="cursor-pointer select-none list-none text-sm font-medium marker:hidden group-open:text-primary">
+                    <span className="mr-2 inline-block transition-transform group-open:rotate-90">›</span>
+                    {i.q}
+                  </summary>
+                  <div className="mt-2 pl-4 text-sm leading-relaxed text-muted-foreground">{i.a}</div>
+                </details>
+              ))}
+            </Card>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

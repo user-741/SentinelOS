@@ -1,4 +1,4 @@
-# Starts SentinelOS: database (if using Docker), the demo simulator and the web console.
+# Starts SentinelOS for development: database (if using Docker) and the web console.
 # Run from the project folder:  powershell -ExecutionPolicy Bypass -File .\start.ps1
 
 $ErrorActionPreference = "Stop"
@@ -11,9 +11,6 @@ if ($docker) {
   docker info *> $null
   if ($LASTEXITCODE -eq 0) { docker compose up -d db redis | Out-Null }
 }
-
-# Demo simulator in its own minimised window so simulated devices stay "live".
-Start-Process -WindowStyle Minimized -FilePath "cmd.exe" -ArgumentList "/c", "title SentinelOS demo simulator && npm run demo:simulate"
 
 # Open the console once the server is up.
 Start-Job -ScriptBlock {

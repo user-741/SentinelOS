@@ -5,9 +5,9 @@ import { can } from "@/lib/auth/rbac";
 import { env } from "@/lib/env";
 import { formatDateTime, relativeTime } from "@/lib/format";
 import { PASSWORD_RULES } from "@/lib/auth/password";
-import { THRESHOLDS } from "@/lib/device-status";
 import { Badge, Card, CardContent, CardHeader, CardTitle, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
-import { ChangePasswordForm, NewUserButton, UserRowActions } from "./settings-client";
+import { AlertRulesForm, ChangePasswordForm, NewUserButton, UserRowActions } from "./settings-client";
+import { agentEndpoint, isDesktopApp } from "@/lib/agent-config";
 
 export const metadata = { title: "Settings" };
 
@@ -19,6 +19,8 @@ export default async function SettingsPage() {
     ? await prisma.user.findMany({ orderBy: { createdAt: "asc" }, include: { role: true, _count: { select: { sessions: true } } } })
     : [];
   const cfg = env();
+  const endpoint = agentEndpoint();
+  const rules = can(me.role, "alerts:configure") ? await prisma.alertRule.findMany({ orderBy: { type: "asc" } }) : [];
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-4">
@@ -52,7 +54,7 @@ export default async function SettingsPage() {
       </Card>
 
       {isAdmin && (
-        <Card>
+        <Card id="users" className="scroll-mt-20">
           <CardHeader>
             <CardTitle>Console users</CardTitle>
             <NewUserButton rules={PASSWORD_RULES} />
@@ -97,23 +99,47 @@ export default async function SettingsPage() {
         </Card>
       )}
 
+      {rules.length > 0 && (
+        <Card id="alert-rules" className="scroll-mt-20">
+          <CardHeader>
+            <CardTitle>Alert rules</CardTitle>
+            <span className="text-xs text-muted-foreground">When SentinelOS raises an alert</span>
+          </CardHeader>
+          <CardContent>
+            <AlertRulesForm rules={rules.map((r) => ({ type: r.type, enabled: r.enabled, threshold: r.threshold, durationSec: r.durationSec, severity: r.severity }))} />
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
-          <CardTitle>Platform configuration</CardTitle>
-          <span className="text-xs text-muted-foreground">Read from environment variables</span>
+          <CardTitle>Device connections</CardTitle>
         </CardHeader>
-        <CardContent>
-          <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+        <CardContent className="space-y-3 text-sm">
+          {endpoint ? (
+            <>
+              <p className="text-muted-foreground">Agents connect to this console at:</p>
+              <ul className="space-y-1 font-mono text-xs">
+                {endpoint.urls.map((u) => (
+                  <li key={u}>{u}</li>
+                ))}
+              </ul>
+              {endpoint.fingerprint && (
+                <p className="text-xs text-muted-foreground">
+                  Certificate fingerprint (SHA-256): <span className="break-all font-mono text-foreground">{endpoint.fingerprint}</span>
+                  <br />
+                  Install commands include this fingerprint, so agents only ever talk to this console.
+                </p>
+              )}
+              {isDesktopApp() && <p className="text-xs text-muted-foreground">Computers can only check in while SentinelOS is running on this computer. Closing the window keeps it running in the system tray.</p>}
+            </>
+          ) : (
+            <p className="text-muted-foreground">Device enrollment is not configured on this server. Set SENTINEL_AGENT_URLS to the HTTPS address agents should use.</p>
+          )}
+          <dl className="grid gap-x-8 gap-y-2 pt-2 sm:grid-cols-2">
             <Row k="Session lifetime" v={`${cfg.SESSION_TTL_HOURS} hours`} />
-            <Row k="Idle timeout" v={`${cfg.SESSION_IDLE_MINUTES} minutes`} />
-            <Row k="Demo mode" v={cfg.DEMO_MODE ? "Enabled" : "Disabled"} />
-            <Row k="Secure cookies" v={cfg.COOKIE_SECURE ? "Yes (HTTPS)" : "No (local HTTP)"} />
-            <Row k="CPU warning / critical" v={`${THRESHOLDS.cpu.warn}% / ${THRESHOLDS.cpu.crit}%`} />
-            <Row k="Memory warning / critical" v={`${THRESHOLDS.memory.warn}% / ${THRESHOLDS.memory.crit}%`} />
-            <Row k="Disk warning / critical" v={`${THRESHOLDS.disk.warn}% / ${THRESHOLDS.disk.crit}% used`} />
-            <Row k="Offline after" v="3 missed heartbeats (min. 3 minutes)" />
+            <Row k="Sign out after inactivity" v={`${cfg.SESSION_IDLE_MINUTES} minutes`} />
           </dl>
-          <p className="mt-3 text-xs text-muted-foreground">Per-rule alert thresholds, cooldowns and deduplication become editable with the alert engine in Phase 3.</p>
         </CardContent>
       </Card>
     </div>

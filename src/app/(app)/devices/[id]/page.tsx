@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronLeft, MonitorUp, TerminalSquare } from "lucide-react";
+import { ChevronLeft, ShieldAlert, ShieldCheck, ShieldQuestion, TerminalSquare } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
-import { getScope } from "@/lib/scope";
+import { postureChecks, type PostureReport } from "@/lib/posture";
+import { CommandConsole } from "./command-console";
+import { AlertActions } from "@/components/alert-actions";
 import { deviceHistory, getDevice, RANGES, type RangeKey } from "@/lib/queries/device-detail";
 import { formatBytes, formatDateTime, formatPercent, relativeTime } from "@/lib/format";
 import { idSchema } from "@/lib/validation";
 import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, Table, Td, Th } from "@/components/ui/primitives";
-import { FreshnessTag, HealthScore, SimulatedBadge, StatusBadge } from "@/components/status";
+import { FreshnessTag, HealthScore, StatusBadge } from "@/components/status";
 import { NetworkChart, UtilisationChart } from "@/components/charts";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { DeviceManagePanel } from "./manage-panel";
@@ -17,14 +19,16 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   ["overview", "Overview"],
-  ["hardware", "Hardware"],
+  ["security", "Security"],
+  ["alerts", "Alerts"],
+  ["commands", "Commands"],
   ["performance", "Performance"],
+  ["hardware", "Hardware"],
   ["processes", "Processes"],
   ["applications", "Applications"],
   ["services", "Services"],
   ["network", "Network"],
-  ["security", "Security events"],
-  ["support", "Support history"],
+  ["events", "Event log"],
   ["activity", "Activity"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -52,15 +56,11 @@ export default async function DevicePage({ params, searchParams }: Props) {
   if (!data) notFound();
   const { device, latest, status, health } = data;
 
-  // Keep production and simulated views separate: a device is only shown in its own scope.
-  const scope = await getScope();
-  const scopeMismatch = device.isSimulated !== (scope === "simulated");
-
   await prisma.device.update({ where: { id }, data: { lastAccessedAt: new Date() } });
 
   const [employees, groups] = can(user.role, "devices:update")
     ? await Promise.all([
-        prisma.employee.findMany({ where: { isActive: true, isSimulated: device.isSimulated }, orderBy: { name: "asc" }, select: { id: true, name: true, department: true } }),
+        prisma.employee.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, department: true } }),
         prisma.deviceGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
       ])
     : [[], []];
@@ -73,18 +73,12 @@ export default async function DevicePage({ params, searchParams }: Props) {
         <ChevronLeft className="size-3.5" /> All devices
       </Link>
 
-      {scopeMismatch && (
-        <div className="mb-4 rounded-md border border-warn/30 bg-warn/10 px-4 py-2 text-sm text-warn">
-          This is a {device.isSimulated ? "simulated" : "production"} device, but you are viewing the {scope} environment.
-        </div>
-      )}
-
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight">{device.hostname}</h1>
             <StatusBadge status={status} />
-            {device.isSimulated && <SimulatedBadge />}
+            {device.maintenanceMode && <span className="text-xs text-maint">Alerts paused for maintenance</span>}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <span>
@@ -96,14 +90,11 @@ export default async function DevicePage({ params, searchParams }: Props) {
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span title="Remote PowerShell arrives in Phase 4" className="inline-flex h-9 cursor-not-allowed items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground/60">
-            <TerminalSquare className="size-4" /> Run command <span className="text-[10px]">P4</span>
-          </span>
-          <span title="Remote desktop arrives in Phase 5" className="inline-flex h-9 cursor-not-allowed items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground/60">
-            <MonitorUp className="size-4" /> Remote session <span className="text-[10px]">P5</span>
-          </span>
-        </div>
+        {can(user.role, "commands:execute") && (
+          <Link href={tabHref("commands")} className="inline-flex h-9 items-center gap-2 rounded-md border bg-accent px-3 text-sm hover:bg-muted">
+            <TerminalSquare className="size-4" /> Run command
+          </Link>
+        )}
       </div>
 
       <nav className="mb-4 flex gap-1 overflow-x-auto border-b scrollbar-thin" aria-label="Device sections">
@@ -216,8 +207,17 @@ export default async function DevicePage({ params, searchParams }: Props) {
       {tab === "applications" && <ApplicationsTab id={id} />}
       {tab === "services" && <ServicesTab id={id} />}
       {tab === "network" && <NetworkTab id={id} />}
-      {tab === "security" && <SecurityTab id={id} />}
-      {tab === "support" && <SupportTab id={id} />}
+      {tab === "security" && <PostureTab posture={device.posture as PostureReport | null} reportedAt={device.postureAt} />}
+      {tab === "events" && <SecurityTab id={id} />}
+      {tab === "alerts" && <AlertsTab id={id} canManage={can(user.role, "alerts:manage")} />}
+      {tab === "commands" &&
+        (can(user.role, "commands:view") ? (
+          <CommandConsole deviceId={id} canRun={can(user.role, "commands:execute")} canRunDestructive={can(user.role, "commands:destructive")} offline={status === "OFFLINE"} />
+        ) : (
+          <Card>
+            <EmptyState title="You don't have access to remote commands" />
+          </Card>
+        ))}
       {tab === "activity" && <ActivityTab id={id} />}
     </div>
   );
@@ -292,7 +292,7 @@ async function PerformanceBlock({ id, range }: { id: string; range: RangeKey }) 
   );
 }
 
-const NO_AGENT = "The agent has not reported this yet.";
+const NO_AGENT = "The agent has not reported this yet. Inventory is collected a few minutes after install, then every 6 hours.";
 
 async function ProcessesTab({ id }: { id: string }) {
   const snap = await prisma.processSnapshot.findFirst({ where: { deviceId: id }, orderBy: { collectedAt: "desc" } });
@@ -454,11 +454,11 @@ async function SecurityTab({ id }: { id: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Security events</CardTitle>
-        <span className="text-xs text-muted-foreground">Latest 100</span>
+        <CardTitle>Event log</CardTitle>
+        <span className="text-xs text-muted-foreground">Failed sign-ins, lockouts and system errors · latest 100</span>
       </CardHeader>
       {!events.length ? (
-        <EmptyState title="No security events">{NO_AGENT}</EmptyState>
+        <EmptyState title="No events">No failed sign-ins, lockouts or system errors in the last 30 days.</EmptyState>
       ) : (
         <Table>
           <thead>
@@ -489,61 +489,73 @@ async function SecurityTab({ id }: { id: string }) {
   );
 }
 
-async function SupportTab({ id }: { id: string }) {
-  const [alerts, tickets] = await Promise.all([
-    prisma.alert.findMany({ where: { deviceId: id }, orderBy: { detectedAt: "desc" }, take: 50 }),
-    prisma.ticket.findMany({ where: { deviceId: id }, orderBy: { createdAt: "desc" }, take: 50, include: { assignee: { select: { name: true } } } }),
-  ]);
+function PostureTab({ posture, reportedAt }: { posture: PostureReport | null; reportedAt: Date | null }) {
+  if (!posture)
+    return (
+      <Card>
+        <EmptyState icon={<ShieldQuestion />} title="No security report yet">
+          The agent sends a security report a few minutes after it is installed, then every 6 hours.
+        </EmptyState>
+      </Card>
+    );
+  const checks = postureChecks(posture);
   return (
-    <div className="grid gap-3 xl:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle>Tickets</CardTitle>
-        </CardHeader>
-        {!tickets.length ? (
-          <EmptyState title="No tickets linked to this device" />
-        ) : (
-          <div className="divide-y">
-            {tickets.map((t) => (
-              <div key={t.id} className="px-4 py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium">
-                    #{t.number} {t.title}
-                  </span>
-                  <Badge tone={t.priority === "CRITICAL" ? "crit" : t.priority === "HIGH" ? "warn" : "neutral"}>{t.priority.toLowerCase()}</Badge>
-                </div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  {t.status.replace("_", " ").toLowerCase()} · {t.assignee?.name ?? "unassigned"} · opened {relativeTime(t.createdAt)}
-                </div>
-              </div>
-            ))}
+    <Card>
+      <CardHeader>
+        <CardTitle>Security checks</CardTitle>
+        <span className="text-xs text-muted-foreground">Reported {relativeTime(reportedAt)}</span>
+      </CardHeader>
+      <div className="divide-y">
+        {checks.map((c) => (
+          <div key={c.key} className="flex items-start gap-3 px-4 py-3">
+            {c.ok === true ? <ShieldCheck className="mt-0.5 size-5 shrink-0 text-ok" /> : c.ok === false ? <ShieldAlert className="mt-0.5 size-5 shrink-0 text-crit" /> : <ShieldQuestion className="mt-0.5 size-5 shrink-0 text-muted-foreground" />}
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-medium">{c.label}</div>
+              <div className="text-sm text-muted-foreground">{c.detail}</div>
+              {c.ok === false && <div className="mt-1 text-xs text-foreground/80">How to fix: {c.fix}</div>}
+            </div>
+            <Badge tone={c.ok === true ? "ok" : c.ok === false ? "crit" : "neutral"}>{c.ok === true ? "pass" : c.ok === false ? "fail" : "unknown"}</Badge>
           </div>
-        )}
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Alert history</CardTitle>
-        </CardHeader>
-        {!alerts.length ? (
-          <EmptyState title="No alerts for this device" />
-        ) : (
-          <div className="divide-y">
-            {alerts.map((a) => (
-              <div key={a.id} className="px-4 py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm">{a.title}</span>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+async function AlertsTab({ id, canManage }: { id: string; canManage: boolean }) {
+  const alerts = await prisma.alert.findMany({ where: { deviceId: id }, orderBy: [{ status: "asc" }, { detectedAt: "desc" }], take: 100, include: { assignee: { select: { name: true } } } });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Alerts for this device</CardTitle>
+        <Link href={`/alerts`} className="text-xs text-primary hover:underline">
+          All alerts
+        </Link>
+      </CardHeader>
+      {!alerts.length ? (
+        <EmptyState title="No alerts for this device" />
+      ) : (
+        <div className="divide-y">
+          {alerts.map((a) => (
+            <div key={a.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
                   <Badge tone={a.severity === "CRITICAL" ? "crit" : a.severity === "WARNING" ? "warn" : "info"}>{a.severity.toLowerCase()}</Badge>
+                  <span className="text-sm font-medium">{a.title}</span>
                 </div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
+                <div className="mt-1 text-xs text-muted-foreground">
                   {a.status.toLowerCase()} · detected {formatDateTime(a.detectedAt)}
-                  {a.recommendation ? ` · ${a.recommendation}` : ""}
+                  {a.resolvedAt ? ` · resolved ${formatDateTime(a.resolvedAt)}` : ""}
+                  {a.assignee ? ` · assigned to ${a.assignee.name}` : ""}
                 </div>
+                {a.recommendation && a.status !== "RESOLVED" && <div className="mt-1 text-xs text-foreground/80">Suggested fix: {a.recommendation}</div>}
               </div>
-            ))}
-          </div>
-        )}
-      </Card>
-    </div>
+              {canManage && a.status !== "RESOLVED" && <AlertActions alertId={a.id} status={a.status} />}
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
 

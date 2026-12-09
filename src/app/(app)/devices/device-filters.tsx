@@ -22,12 +22,13 @@ export function DeviceFilters({ params, facets }: { params: DeviceListParams; fa
       os: params.os,
       group: params.group,
       tag: params.tag,
+      compliance: params.compliance,
       sort: params.sort,
       dir: params.dir,
       ...patch,
     };
     for (const [k, v] of Object.entries(next)) {
-      if (!v || (k === "status" && v === "ALL") || (k === "sort" && v === "hostname") || (k === "dir" && v === "asc")) continue;
+      if (!v || ((k === "status" || k === "compliance") && v === "ALL") || (k === "sort" && v === "hostname") || (k === "dir" && v === "asc")) continue;
       qs.set(k, v);
     }
     start(() => router.push(`${pathname}${qs.size ? `?${qs}` : ""}`));
@@ -41,11 +42,11 @@ export function DeviceFilters({ params, facets }: { params: DeviceListParams; fa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
 
-  const filtered = params.q || params.status !== "ALL" || params.os || params.group || params.tag;
+  const filtered = params.q || params.status !== "ALL" || params.os || params.group || params.tag || params.compliance !== "ALL";
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative min-w-[240px] flex-1 md:max-w-sm">
+      <div className="relative w-full sm:w-auto sm:min-w-[240px] sm:flex-1 md:max-w-sm">
         <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search hostname, IP, serial or owner" className="pl-8" aria-label="Search devices" />
       </div>
@@ -57,6 +58,12 @@ export function DeviceFilters({ params, facets }: { params: DeviceListParams; fa
         <option value="CRITICAL">Critical</option>
         <option value="OFFLINE">Offline</option>
         <option value="MAINTENANCE">Maintenance</option>
+      </Select>
+      <Select value={params.compliance} onChange={(e) => apply({ compliance: e.target.value })} aria-label="Security">
+        <option value="ALL">Any security status</option>
+        <option value="at_risk">Security at risk</option>
+        <option value="compliant">Compliant</option>
+        <option value="unknown">Not reported</option>
       </Select>
       <Select value={params.os} onChange={(e) => apply({ os: e.target.value })} aria-label="Operating system">
         <option value="">All operating systems</option>

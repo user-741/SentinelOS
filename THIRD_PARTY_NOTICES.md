@@ -21,6 +21,7 @@ as `LICENSES.chromium.html` next to the program.
 | Recharts | MIT | Charts |
 | Zod | MIT | Input validation |
 | bcryptjs | MIT | Password hashing |
+| selfsigned, node-forge | MIT / BSD-3-Clause | Generating the agent gateway's certificate |
 | class-variance-authority, clsx, tailwind-merge | Apache-2.0 / MIT / MIT | Styling utilities |
 
 PostgreSQL License: Portions Copyright (c) 1996-2025, The PostgreSQL Global Development

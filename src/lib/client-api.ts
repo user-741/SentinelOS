@@ -7,6 +7,11 @@ export async function apiRequest<T = unknown>(url: string, method: "POST" | "PAT
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && typeof window !== "undefined") {
+      // Session expired or signed out elsewhere: go back to sign-in rather than failing silently.
+      window.location.href = "/login?expired=1";
+      return { ok: false, error: "Your session has expired. Please sign in again." };
+    }
     if (!res.ok) {
       const detail = Array.isArray(data.issues) && data.issues.length ? `: ${data.issues.map((i: { message: string }) => i.message).join(", ")}` : "";
       return { ok: false, error: (data.error ?? `Request failed (${res.status})`) + detail };

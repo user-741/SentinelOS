@@ -8,7 +8,7 @@ import { InstallAppButton } from "@/components/pwa";
 export const metadata = { title: "Sign in" };
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ expired?: string }> }) {
   if (await getCurrentUser()) redirect("/");
   if ((await prisma.user.count()) === 0) redirect("/setup");
   return (
@@ -23,6 +23,11 @@ export default async function LoginPage() {
             <p className="text-sm text-muted-foreground">Sign in to the operations console</p>
           </div>
         </div>
+        {(await searchParams).expired && (
+          <p role="status" className="mb-3 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn">
+            Your session expired. Sign in again to continue.
+          </p>
+        )}
         <LoginForm />
         <div className="mt-4 flex justify-center">
           <InstallAppButton />

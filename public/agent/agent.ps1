@@ -1,0 +1,322 @@
+<#
+  SentinelOS Agent
+  ----------------
+  Reports this computer's health, inventory and security status to your SentinelOS console,
+  and runs approved diagnostic commands that a technician requests.
+
+  - Runs every minute as the scheduled task "SentinelOS Agent" (visible in Task Scheduler).
+  - Files live in C:\ProgramData\SentinelOS\Agent and are readable by administrators only.
+  - Talks only to the console it was installed from, over HTTPS with a pinned certificate.
+  - Does not record the screen, read personal files, or collect passwords.
+  To remove it, run uninstall.ps1 in the same folder as administrator.
+#>
+param([switch]$Enroll, [string]$Token)
+
+$ErrorActionPreference = 'Stop'
+$AgentVersion = '0.2.0'
+$Root = Join-Path $env:ProgramData 'SentinelOS\Agent'
+$ConfigFile = Join-Path $Root 'config.json'
+$CredFile = Join-Path $Root 'credential.bin'
+$StateFile = Join-Path $Root 'state.json'
+$LogFile = Join-Path $Root 'agent.log'
+$TaskName = 'SentinelOS Agent'
+
+function Write-Log([string]$Message) {
+  try {
+    if ((Test-Path $LogFile) -and (Get-Item $LogFile).Length -gt 1MB) { Move-Item $LogFile "$LogFile.1" -Force }
+    Add-Content -Path $LogFile -Value ("{0} {1}" -f (Get-Date).ToString('s'), $Message) -Encoding UTF8
+  } catch { }
+}
+
+Add-Type -AssemblyName System.Security
+function Protect-Text([string]$Text) { [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($Text), $null, 'LocalMachine') }
+function Unprotect-Text([byte[]]$Data) { [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($Data, $null, 'LocalMachine')) }
+function Get-Iso($Date) { if ($null -eq $Date) { return $null }; try { return ([datetime]$Date).ToUniversalTime().ToString('o') } catch { return $null } }
+function Get-Safe([scriptblock]$Block, $Default = $null) { try { & $Block } catch { $Default } }
+
+if (-not (Test-Path $ConfigFile)) { Write-Log 'No config.json. Reinstall the agent from SentinelOS (Add device).'; exit 1 }
+$Config = Get-Content $ConfigFile -Raw | ConvertFrom-Json
+$State = @{}
+if (Test-Path $StateFile) { try { (Get-Content $StateFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $State[$_.Name] = $_.Value } } catch { } }
+function Save-State { ($State | ConvertTo-Json -Compress) | Set-Content -Path $StateFile -Encoding UTF8 }
+
+# --- Transport: HTTPS, TLS 1.2, certificate pinned to the console's fingerprint -------------
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+if ($Config.fingerprint) {
+  $pin = [string]$Config.fingerprint
+  [Net.ServicePointManager]::ServerCertificateValidationCallback = [scriptblock]::Create(
+    "param(`$s,`$c,`$ch,`$e) ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash(`$c.GetRawCertData())) -replace '-') -eq '$pin'")
+}
+
+function Get-Servers {
+  $list = @()
+  if ($State['server']) { $list += [string]$State['server'] }
+  foreach ($s in @($Config.servers)) { if ($list -notcontains $s) { $list += [string]$s } }
+  return $list
+}
+
+function Send-Json([string]$Path, $Object, [string]$Credential) {
+  $json = if ($null -eq $Object) { '{}' } else { ConvertTo-Json -InputObject $Object -Depth 8 -Compress }
+  $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+  $lastError = $null
+  foreach ($server in (Get-Servers)) {
+    try {
+      $req = [Net.HttpWebRequest]::Create("$server$Path")
+      $req.Method = 'POST'
+      $req.ContentType = 'application/json'
+      $req.UserAgent = "SentinelOS-Agent/$AgentVersion"
+      $req.Timeout = 30000
+      $req.ReadWriteTimeout = 30000
+      if ($Credential) { $req.Headers.Add('Authorization', "Bearer $Credential") }
+      $req.ContentLength = $bytes.Length
+      $stream = $req.GetRequestStream(); $stream.Write($bytes, 0, $bytes.Length); $stream.Close()
+      try { $resp = $req.GetResponse() } catch [Net.WebException] { $resp = $_.Exception.Response; if (-not $resp) { throw } }
+      $code = [int]$resp.StatusCode
+      $reader = New-Object IO.StreamReader($resp.GetResponseStream())
+      $text = $reader.ReadToEnd(); $reader.Close(); $resp.Close()
+      if ($State['server'] -ne $server) { $State['server'] = $server; Save-State }
+      $body = $null
+      if ($text) { try { $body = $text | ConvertFrom-Json } catch { } }
+      return @{ Status = $code; Body = $body }
+    } catch {
+      $lastError = $_.Exception.Message
+      Write-Log "Could not reach $server ($lastError)"
+    }
+  }
+  throw "SentinelOS console unreachable: $lastError"
+}
+
+# --- What this computer is ----------------------------------------------------------------------
+function Get-Facts {
+  $os = Get-CimInstance Win32_OperatingSystem
+  $cs = Get-CimInstance Win32_ComputerSystem
+  $bios = Get-Safe { Get-CimInstance Win32_BIOS }
+  $cpu = Get-Safe { @(Get-CimInstance Win32_Processor)[0] }
+  $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$($env:SystemDrive)'"
+  $nic = Get-Safe { Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=True' | Where-Object { $_.DefaultIPGateway } | Select-Object -First 1 }
+  $cv = Get-Safe { Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' }
+  $display = $null
+  if ($cv) { $display = $cv.DisplayVersion; if (-not $display) { $display = $cv.ReleaseId } }
+  if (-not $display) { $display = $os.Version }
+  $build = [string]$os.BuildNumber
+  if ($cv -and $cv.UBR) { $build = "$build.$($cv.UBR)" }
+  $ip = $null
+  if ($nic) { $ip = @($nic.IPAddress) | Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}$' } | Select-Object -First 1 }
+  @{
+    hostname       = $env:COMPUTERNAME
+    osName         = ($os.Caption -replace '^Microsoft\s+', '').Trim()
+    osVersion      = [string]$display
+    osBuild        = $build
+    manufacturer   = [string]$cs.Manufacturer
+    model          = [string]$cs.Model
+    serialNumber   = $(if ($bios) { [string]$bios.SerialNumber } else { $null })
+    cpuModel       = $(if ($cpu) { ([string]$cpu.Name).Trim() } else { $null })
+    cpuCores       = [int]$cs.NumberOfLogicalProcessors
+    totalRamBytes  = [double]$cs.TotalPhysicalMemory
+    totalDiskBytes = [double]$disk.Size
+    freeDiskBytes  = [double]$disk.FreeSpace
+    ipAddress      = $ip
+    macAddress     = $(if ($nic) { [string]$nic.MACAddress } else { $null })
+    uptimeSec      = [int]((Get-Date) - $os.LastBootUpTime).TotalSeconds
+  }
+}
+
+function Get-Metrics {
+  $os = Get-CimInstance Win32_OperatingSystem
+  $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$($env:SystemDrive)'"
+  $cpu = Get-Safe { (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime } 0
+  $net = Get-Safe { @(Get-CimInstance Win32_PerfFormattedData_Tcpip_NetworkInterface) } @()
+  $in = 0; $out = 0
+  foreach ($n in $net) { $in += [double]$n.BytesReceivedPersec; $out += [double]$n.BytesSentPersec }
+  $memPct = 100 * (1 - ([double]$os.FreePhysicalMemory / [double]$os.TotalVisibleMemorySize))
+  $diskPct = 0
+  if ($disk.Size -gt 0) { $diskPct = 100 * (1 - ([double]$disk.FreeSpace / [double]$disk.Size)) }
+  @{
+    cpuPercent        = [math]::Round([math]::Min(100, [double]$cpu), 1)
+    memoryPercent     = [math]::Round($memPct, 1)
+    memoryUsedBytes   = ([double]$os.TotalVisibleMemorySize - [double]$os.FreePhysicalMemory) * 1024
+    diskPercent       = [math]::Round($diskPct, 1)
+    diskFreeBytes     = [double]$disk.FreeSpace
+    netInBytesPerSec  = $in
+    netOutBytesPerSec = $out
+    processCount      = [int]$os.NumberOfProcesses
+  }
+}
+
+function Get-Inventory {
+  $cores = [math]::Max(1, [int](Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors)
+  $apps = @()
+  foreach ($key in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*') {
+    $apps += @(Get-ItemProperty $key -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName } | ForEach-Object {
+        @{ name = ([string]$_.DisplayName).Trim(); version = [string]$_.DisplayVersion; publisher = [string]$_.Publisher; installDate = [string]$_.InstallDate }
+      })
+  }
+  $services = @(Get-CimInstance Win32_Service | ForEach-Object {
+      $start = switch ([string]$_.StartMode) { 'Auto' { 'Automatic' } 'Manual' { 'Manual' } 'Disabled' { 'Disabled' } default { [string]$_.StartMode } }
+      @{ name = [string]$_.Name; displayName = [string]$_.DisplayName; state = [string]$_.State; startType = $start }
+    })
+  $procs = @(Get-Safe { Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -ne '_Total' -and $_.Name -ne 'Idle' } | Sort-Object PercentProcessorTime -Descending | Select-Object -First 40 } @() | ForEach-Object {
+      @{ pid = [int]$_.IDProcess; name = ([string]$_.Name -replace '#\d+$', ''); cpuPercent = [math]::Round([double]$_.PercentProcessorTime / $cores, 1); memoryBytes = [double]$_.WorkingSetPrivate }
+    })
+  $adapters = @{}
+  foreach ($a in @(Get-Safe { Get-CimInstance Win32_NetworkAdapter -Filter 'PhysicalAdapter=True' } @())) { $adapters[[int]$a.Index] = $a }
+  $nics = @(Get-Safe { Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=True' } @() | ForEach-Object {
+      $ad = $adapters[[int]$_.Index]
+      $ips = @($_.IPAddress)
+      @{
+        name       = $(if ($ad -and $ad.NetConnectionID) { [string]$ad.NetConnectionID } else { [string]$_.Description })
+        macAddress = [string]$_.MACAddress
+        ipv4       = @($ips | Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}$' })
+        ipv6       = @($ips | Where-Object { $_ -match ':' })
+        gateway    = [string](@($_.DefaultIPGateway) | Select-Object -First 1)
+        dnsServers = @($_.DNSServerSearchOrder)
+        isUp       = $true
+        speedMbps  = $(if ($ad -and $ad.Speed) { [int]([double]$ad.Speed / 1000000) } else { $null })
+      }
+    })
+  $since = (Get-Date).AddHours(-24)
+  $events = @()
+  $events += @(Get-Safe { Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4625, 4740; StartTime = $since } -MaxEvents 25 } @() | ForEach-Object {
+      @{ occurredAt = (Get-Iso $_.TimeCreated); source = 'Security'; eventId = [int]$_.Id; level = 'WARNING'; message = $(if ($_.Id -eq 4740) { 'A user account was locked out.' } else { 'An account failed to sign in.' }) }
+    })
+  $events += @(Get-Safe { Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2; StartTime = $since } -MaxEvents 25 } @() | ForEach-Object {
+      $msg = ([string]$_.Message -split "`r?`n")[0]
+      if ($msg.Length -gt 500) { $msg = $msg.Substring(0, 500) }
+      @{ occurredAt = (Get-Iso $_.TimeCreated); source = [string]$_.ProviderName; eventId = [int]$_.Id; level = $(if ($_.Level -eq 1) { 'CRITICAL' } else { 'ERROR' }); message = $msg }
+    })
+  @{ applications = $apps; services = $services; processes = $procs; networkInterfaces = $nics; events = @($events | Where-Object { $_.occurredAt }) }
+}
+
+function Get-Posture {
+  $defender = @{}
+  $mp = Get-Safe { Get-MpComputerStatus }
+  if ($mp) {
+    $defender = @{ antivirusEnabled = [bool]$mp.AntivirusEnabled; realTimeProtection = [bool]$mp.RealTimeProtectionEnabled; signatureAgeDays = [int]$mp.AntivirusSignatureAge; quickScanAgeDays = [int]$mp.QuickScanAge }
+  } else {
+    $av = @(Get-Safe { Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct } @())
+    if ($av.Count -gt 0) { $defender = @{ antivirusEnabled = [bool](@($av | Where-Object { ($_.productState -band 0x1000) -ne 0 }).Count -gt 0) } }
+  }
+  $firewall = @{}
+  foreach ($p in @(Get-Safe { Get-NetFirewallProfile } @())) { $firewall[([string]$p.Name).ToLower()] = [bool]$p.Enabled }
+  $bl = 'Unknown'
+  $vol = Get-Safe { Get-BitLockerVolume -MountPoint $env:SystemDrive }
+  if ($vol) { $bl = if ([string]$vol.ProtectionStatus -eq 'On') { 'On' } else { 'Off' } }
+  else {
+    $ev = Get-Safe { Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter "DriveLetter='$($env:SystemDrive)'" }
+    if ($ev) { $bl = if ($ev.ProtectionStatus -eq 1) { 'On' } else { 'Off' } }
+  }
+  $hf = Get-Safe { Get-HotFix | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 1 }
+  $reboot = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
+  @{
+    defender = $defender
+    firewall = $firewall
+    bitlocker = @{ protection = $bl }
+    updates = @{ lastInstalledAt = $(if ($hf) { Get-Iso $hf.InstalledOn } else { $null }); lastInstalledKb = $(if ($hf) { [string]$hf.HotFixID } else { $null }); rebootRequired = [bool]$reboot }
+  }
+}
+
+# --- Commands requested from the console -------------------------------------------------------
+function Test-JobParameters($Spec, $Values) {
+  foreach ($p in @($Spec)) {
+    $v = $null
+    if ($Values -and ($Values.PSObject.Properties.Name -contains $p.name)) { $v = $Values.($p.name) }
+    if ($null -eq $v -or "$v" -eq '') { if ($p.required) { return "Missing $($p.name)" } else { continue } }
+    switch ($p.type) {
+      'int' { $n = 0; if (-not [int]::TryParse("$v", [ref]$n) -or $n -lt $p.min -or $n -gt $p.max) { return "Invalid $($p.name)" } }
+      'enum' { if (@($p.values) -notcontains "$v") { return "Invalid $($p.name)" } }
+      default { if ("$v" -notmatch $p.pattern -or "$v" -match '["`$;&|<>]') { return "Invalid $($p.name)" } }
+    }
+  }
+  return $null
+}
+
+function Invoke-Jobs([string]$Credential) {
+  $r = Send-Json '/api/agent/jobs' @{} $Credential
+  if ($r.Status -ne 200 -or -not $r.Body) { return }
+  foreach ($job in @($r.Body.jobs)) {
+    if (-not $job) { continue }
+    Write-Log "Running command '$($job.name)' ($($job.id))"
+    $bad = Test-JobParameters $job.parameterSpec $job.parameters
+    if ($bad) { Send-Json "/api/agent/jobs/$($job.id)" @{ status = 'FAILED'; exitCode = -1; stderr = "Rejected by agent: $bad" } $Credential | Out-Null; continue }
+    Send-Json "/api/agent/jobs/$($job.id)" @{ status = 'RUNNING' } $Credential | Out-Null
+    $dir = Join-Path $Root 'jobs'
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $file = Join-Path $dir "$($job.id).ps1"
+    Set-Content -Path $file -Value ([string]$job.script) -Encoding UTF8
+    $argList = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$file`"")
+    if ($job.parameters) { foreach ($prop in $job.parameters.PSObject.Properties) { $argList += "-$($prop.Name)"; $argList += "`"$($prop.Value)`"" } }
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $PSHOME 'powershell.exe'
+    $psi.Arguments = ($argList -join ' ')
+    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
+    $proc = [Diagnostics.Process]::Start($psi)
+    $outTask = $proc.StandardOutput.ReadToEndAsync(); $errTask = $proc.StandardError.ReadToEndAsync()
+    $timeout = [int]$job.timeoutSec
+    if ($timeout -le 0) { $timeout = 60 }
+    if ($proc.WaitForExit($timeout * 1000)) {
+      $proc.WaitForExit()
+      $status = if ($proc.ExitCode -eq 0) { 'SUCCEEDED' } else { 'FAILED' }
+      $result = @{ status = $status; exitCode = $proc.ExitCode; stdout = $outTask.Result; stderr = $errTask.Result }
+    } else {
+      try { $proc.Kill() } catch { }
+      $result = @{ status = 'TIMED_OUT'; exitCode = -1; stderr = "Stopped after $timeout seconds" }
+    }
+    Remove-Item $file -Force -ErrorAction SilentlyContinue
+    Send-Json "/api/agent/jobs/$($job.id)" $result $Credential | Out-Null
+    Write-Log "Command $($job.id) finished: $($result.status)"
+  }
+}
+
+function Remove-Agent([string]$Reason) {
+  Write-Log "Removing agent: $Reason"
+  try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false } catch { & schtasks.exe /Delete /TN $TaskName /F 2>&1 | Out-Null }
+  Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c timeout /t 5 /nobreak >nul & rmdir /s /q `"$Root`"" -WindowStyle Hidden
+}
+
+function Update-Agent([string]$Latest) {
+  if (-not $Latest -or $Latest -eq $AgentVersion) { return }
+  try {
+    $server = (Get-Servers)[0]
+    $code = (New-Object Net.WebClient).DownloadString("$server/agent/agent.ps1")
+    [void][scriptblock]::Create($code)
+    if ($code -notmatch "AgentVersion = '$([regex]::Escape($Latest))'") { return }
+    Set-Content -Path (Join-Path $Root 'agent.ps1') -Value $code -Encoding UTF8
+    Write-Log "Updated agent $AgentVersion -> $Latest"
+  } catch { Write-Log "Agent update failed: $($_.Exception.Message)" }
+}
+
+# --- Main ----------------------------------------------------------------------------------------
+try {
+  if ($Enroll) {
+    if (-not $Token) { throw 'Missing enrollment token' }
+    $agentId = [string]$Config.agentId
+    $r = Send-Json '/api/agent/enroll' @{ token = $Token; agentId = $agentId; agentVersion = $AgentVersion; facts = (Get-Facts) } $null
+    if ($r.Status -ne 201) { $msg = if ($r.Body -and $r.Body.error) { $r.Body.error } else { "HTTP $($r.Status)" }; throw "Enrollment refused: $msg" }
+    [IO.File]::WriteAllBytes($CredFile, (Protect-Text ([string]$r.Body.credential)))
+    $State['inventoryAt'] = $null; Save-State
+    Write-Log "Enrolled as device $($r.Body.deviceId)"
+    exit 0
+  }
+
+  if (-not (Test-Path $CredFile)) { Write-Log 'Not enrolled. Reinstall the agent from SentinelOS (Add device).'; exit 1 }
+  $credential = Unprotect-Text ([IO.File]::ReadAllBytes($CredFile))
+
+  $body = @{ agentVersion = $AgentVersion; facts = (Get-Facts); metrics = (Get-Metrics) }
+  $due = $true
+  if ($State['inventoryAt']) { $due = ((Get-Date) - [datetime]$State['inventoryAt']).TotalHours -ge 6 }
+  if ($due -or $State['inventoryWanted']) { $body.inventory = Get-Inventory; $body.posture = Get-Posture }
+
+  $r = Send-Json '/api/agent/checkin' $body $credential
+  if ($r.Status -eq 410) { Remove-Agent 'device was removed in SentinelOS'; exit 0 }
+  if ($r.Status -eq 401) { Write-Log 'Credential rejected. Reinstall the agent from SentinelOS (Add device).'; exit 1 }
+  if ($r.Status -ne 200) { throw "Check-in failed: HTTP $($r.Status)" }
+
+  if ($body.inventory) { $State['inventoryAt'] = (Get-Date).ToString('o'); $State['inventoryWanted'] = $false }
+  elseif ($r.Body.inventoryWanted) { $State['inventoryWanted'] = $true }
+  Save-State
+  if ($r.Body.pendingJobs -gt 0) { Invoke-Jobs $credential }
+  Update-Agent ([string]$r.Body.latestAgentVersion)
+} catch {
+  Write-Log "Error: $($_.Exception.Message)"
+  exit 1
+}

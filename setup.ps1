@@ -62,10 +62,6 @@ Step "Seeding roles, alert rules, command allowlist and the first admin"
 npm run db:seed
 if ($LASTEXITCODE -ne 0) { Fail "Seeding failed." }
 
-Step "Creating the simulated demo environment"
-npm run demo:seed
-if ($LASTEXITCODE -ne 0) { Fail "Demo seed failed." }
-
 Write-Host "`nSetup complete." -ForegroundColor Green
 Write-Host "If a password was printed above under 'Generated password', save it now. It is only shown once."
 Write-Host "Start SentinelOS any time with:  powershell -ExecutionPolicy Bypass -File .\start.ps1"

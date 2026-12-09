@@ -105,7 +105,7 @@ export function DeviceManagePanel({ device, employees, groups, canDelete }: Prop
             <div className="flex items-center gap-1.5 text-sm font-medium">
               <Wrench className="size-3.5" /> Maintenance mode
             </div>
-            <div className="text-xs text-muted-foreground">Suppresses status escalation while work is under way.</div>
+            <div className="text-xs text-muted-foreground">Pauses alerts while you work on this computer.</div>
           </div>
           <Button
             variant={state.maintenanceMode ? "default" : "secondary"}
@@ -144,12 +144,12 @@ function DecommissionDialog({ id, hostname }: { id: string; hostname: string }) 
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="ghost" size="sm" className="text-crit hover:bg-crit/10 hover:text-crit">
-          <Trash2 /> Decommission device
+          <Trash2 /> Remove device
         </Button>
       </DialogTrigger>
       <DialogContent
-        title="Decommission device"
-        description="This removes the device record and all of its stored telemetry from SentinelOS. It does not touch the computer itself. This cannot be undone."
+        title="Remove device"
+        description="This deletes the device and all of its history from SentinelOS. At its next check-in, the agent on that computer uninstalls itself. This cannot be undone."
       >
         <Label htmlFor="confirm">
           Type <span className="font-mono text-foreground">{hostname}</span> to confirm
@@ -159,7 +159,7 @@ function DecommissionDialog({ id, hostname }: { id: string; hostname: string }) 
         <div className="mt-4 flex justify-end">
           <Button variant="destructive" disabled={busy || confirm !== hostname} onClick={run}>
             {busy && <Loader2 className="animate-spin" />}
-            Decommission
+            Remove device
           </Button>
         </div>
       </DialogContent>

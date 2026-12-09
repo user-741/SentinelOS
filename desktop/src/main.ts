@@ -8,7 +8,7 @@
  *   4. Show the console in a native window. The first run opens the "Create administrator" screen.
  * On quit, the server and database are shut down cleanly.
  */
-import { app, BrowserWindow, dialog, Menu, nativeTheme, safeStorage, shell, type MenuItemConstructorOptions } from "electron";
+import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, Notification, safeStorage, shell, Tray, type MenuItemConstructorOptions } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,10 +16,9 @@ import { fileURLToPath } from "node:url";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../src/generated/prisma/client.ts";
 import { seedBase } from "../../prisma/seed-core.ts";
-import { runDemoSeed } from "../../scripts/demo-seed.ts";
-import { simulateStep } from "../../scripts/demo-simulate.ts";
-import { clearSimulated } from "../../scripts/demo-clear.ts";
 import { freePort, prepareDatabase, startPostgres, type PgHandle } from "./postgres.ts";
+import { startGateway, type GatewayInfo } from "./gateway.ts";
+import { backup, restore } from "./backup.ts";
 
 const APP_NAME = "SentinelOS";
 const DB_NAME = "sentinelos";
@@ -49,7 +48,10 @@ let pgHandle: PgHandle | null = null;
 let server: ChildProcess | null = null;
 let prisma: PrismaClient | null = null;
 let serverUrl = "";
-let simTimer: NodeJS.Timeout | null = null;
+let gateway: GatewayInfo | null = null;
+let tray: Tray | null = null;
+let trayHintShown = false;
+let quitting = false;
 let shuttingDown = false;
 
 /* ---------- logging ---------- */
@@ -71,12 +73,7 @@ function status(msg: string) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
-  });
+  app.on("second-instance", () => showWindow());
   app.whenReady().then(boot).catch(fatal);
 }
 
@@ -104,7 +101,19 @@ function createWindow() {
     autoHideMenuBar: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
-  win.once("ready-to-show", () => win?.show());
+  win.once("ready-to-show", () => {
+    if (!process.argv.includes("--hidden")) win?.show();
+  });
+  // Closing the window keeps SentinelOS running in the tray, so computers can keep checking in.
+  win.on("close", (e) => {
+    if (quitting || !tray) return;
+    e.preventDefault();
+    win?.hide();
+    if (!trayHintShown && Notification.isSupported()) {
+      trayHintShown = true;
+      new Notification({ title: "SentinelOS is still running", body: "Computers keep checking in. Open it from the icon in the system tray, or right-click the icon to quit." }).show();
+    }
+  });
   win.on("closed", () => (win = null));
   // Windows log-off or shutdown: stop the server and database cleanly.
   win.on("session-end", () => app.quit());
@@ -134,13 +143,19 @@ async function boot() {
   await prepareDatabase(pgHandle, DB_NAME, paths.migrations, status);
   const dbUrl = pgHandle.url(DB_NAME);
 
-  prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: dbUrl }) });
+  prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: dbUrl, max: 5 }) });
   status("Preparing roles and policies…");
   await seedBase(prisma);
 
   status("Starting the SentinelOS console…");
   const port = await freePort(47310);
   serverUrl = `http://127.0.0.1:${port}`;
+  try {
+    gateway = await startGateway({ dataDir, consolePort: port, encrypt, decrypt, log });
+  } catch (e) {
+    log(`Agent gateway unavailable: ${String(e)}`);
+    dialog.showMessageBox({ type: "warning", title: "Computers can't connect", message: "SentinelOS started, but other computers can't connect to it.", detail: String(e instanceof Error ? e.message : e) });
+  }
   const serverLog = fs.createWriteStream(path.join(logDir, "server.log"), { flags: "a" });
   server = spawn(process.execPath, [path.join(paths.server, "server.js")], {
     cwd: paths.server,
@@ -152,7 +167,9 @@ async function boot() {
       PORT: String(port),
       HOSTNAME: "127.0.0.1",
       DATABASE_URL: dbUrl,
-      DEMO_MODE: "true",
+      SENTINEL_DESKTOP: "1",
+      SENTINEL_AGENT_URLS: gateway ? gateway.urls.join(",") : "",
+      SENTINEL_AGENT_FINGERPRINT: gateway?.fingerprint ?? "",
       COOKIE_SECURE: "false",
       SESSION_TTL_HOURS: "12",
       SESSION_IDLE_MINUTES: "240",
@@ -169,6 +186,7 @@ async function boot() {
   await waitForHealth(`${serverUrl}/api/health`, 60_000);
   log(`Console ready at ${serverUrl}`);
   buildMenu();
+  createTray();
   await win?.loadURL(serverUrl);
 }
 
@@ -186,57 +204,94 @@ async function waitForHealth(url: string, timeoutMs: number) {
   throw new Error("The SentinelOS server did not start in time.");
 }
 
-/* ---------- demo controls ---------- */
+/* ---------- tray ---------- */
 
-async function loadDemo() {
-  if (!prisma || !win) return;
+function showWindow() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function createTray() {
+  if (tray) return;
+  const img = nativeImage.createFromPath(paths.icon).resize({ width: 16, height: 16 });
+  tray = new Tray(img);
+  tray.setToolTip("SentinelOS: monitoring your computers");
+  tray.on("click", showWindow);
+  tray.on("double-click", showWindow);
+  refreshTrayMenu();
+}
+
+function refreshTrayMenu() {
+  if (!tray) return;
+  const login = app.getLoginItemSettings();
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Open SentinelOS", click: showWindow },
+      { type: "separator" },
+      {
+        label: "Start when I sign in",
+        type: "checkbox",
+        checked: login.openAtLogin,
+        click: (item) => {
+          app.setLoginItemSettings({ openAtLogin: item.checked, args: ["--hidden"] });
+          refreshTrayMenu();
+        },
+      },
+      { type: "separator" },
+      { label: "Quit SentinelOS", click: () => app.quit() },
+    ])
+  );
+}
+
+/* ---------- backup & restore ---------- */
+
+async function backupDatabase() {
+  if (!pgHandle || !win) return;
+  const stamp = new Date().toISOString().slice(0, 10);
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: "Back up SentinelOS database",
+    defaultPath: path.join(app.getPath("documents"), `SentinelOS-backup-${stamp}.sentinelbak`),
+    filters: [{ name: "SentinelOS backup", extensions: ["sentinelbak"] }],
+  });
+  if (canceled || !filePath) return;
+  try {
+    const { rows } = await backup(pgHandle.url(DB_NAME), filePath, app.getVersion());
+    await prisma?.auditLog.create({ data: { action: "backup.create", actorEmail: "desktop", success: true, details: { file: path.basename(filePath), rows } } });
+    dialog.showMessageBox(win, {
+      type: "info",
+      title: "Backup saved",
+      message: "Your SentinelOS database was backed up.",
+      detail: `${filePath}\n\nKeep this file somewhere safe. It contains your devices, tickets, users and audit log, plus the last 7 days of performance history.`,
+    });
+  } catch (e) {
+    dialog.showErrorBox("Backup failed", String(e instanceof Error ? e.message : e));
+  }
+}
+
+async function restoreDatabase() {
+  if (!pgHandle || !win) return;
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: "Restore SentinelOS from a backup", properties: ["openFile"], filters: [{ name: "SentinelOS backup", extensions: ["sentinelbak"] }] });
+  if (canceled || !filePaths[0]) return;
   const { response } = await dialog.showMessageBox(win, {
-    type: "question",
-    buttons: ["Load demo data", "Cancel"],
-    defaultId: 0,
+    type: "warning",
+    buttons: ["Replace my data", "Cancel"],
+    defaultId: 1,
     cancelId: 1,
-    title: "Load demo environment",
-    message: "Create 14 simulated Windows devices with 7 days of history?",
-    detail: "Simulated devices are clearly labelled and only appear when you switch to the Simulated environment in the top bar. Your real data is never touched. Any previous demo data is replaced.",
+    title: "Restore from backup",
+    message: "Replace everything in SentinelOS with this backup?",
+    detail: "All current devices, tickets, users and audit history are replaced by the backup's contents, and everyone is signed out. This cannot be undone. Back up first if you are unsure.",
   });
   if (response !== 0) return;
   try {
-    await runDemoSeed(prisma, log);
-    setSimulator(true);
-    await dialog.showMessageBox(win, { type: "info", title: "Demo ready", message: "Demo environment loaded.", detail: "Click Simulated in the top bar to see the demo devices. The live simulator is on (Demo menu)." });
+    const { rows } = await restore(pgHandle.url(DB_NAME), filePaths[0]);
+    await prisma?.auditLog.create({ data: { action: "backup.restore", actorEmail: "desktop", success: true, details: { file: path.basename(filePaths[0]), rows } } });
+    await dialog.showMessageBox(win, { type: "info", title: "Restored", message: "SentinelOS was restored from the backup. Sign in again to continue." });
     win.webContents.reload();
   } catch (e) {
-    dialog.showErrorBox("Could not load demo data", String(e));
+    dialog.showErrorBox("Restore failed", `${String(e instanceof Error ? e.message : e)}\n\nYour existing data was not changed.`);
   }
-}
-
-async function clearDemo() {
-  if (!prisma || !win) return;
-  const { response } = await dialog.showMessageBox(win, {
-    type: "warning",
-    buttons: ["Remove demo data", "Cancel"],
-    defaultId: 1,
-    cancelId: 1,
-    title: "Remove demo data",
-    message: "Remove all simulated devices, alerts and tickets?",
-    detail: "Only records marked as simulated are removed. Real devices, users and the audit log are kept.",
-  });
-  if (response !== 0) return;
-  setSimulator(false);
-  const n = await clearSimulated(prisma);
-  await prisma.auditLog.create({ data: { action: "demo.clear", actorEmail: "desktop", success: true, details: { devices: n } } });
-  win.webContents.reload();
-}
-
-function setSimulator(on: boolean) {
-  if (simTimer) clearInterval(simTimer);
-  simTimer = null;
-  if (on && prisma) {
-    const tick = () => prisma && simulateStep(prisma).catch((e) => log(`simulator error: ${String(e)}`));
-    tick();
-    simTimer = setInterval(tick, 15_000);
-  }
-  buildMenu();
 }
 
 /* ---------- menu ---------- */
@@ -247,11 +302,14 @@ function buildMenu() {
     {
       label: "File",
       submenu: [
+        { label: "Back Up Database…", enabled: ready, click: backupDatabase },
+        { label: "Restore from Backup…", enabled: ready, click: restoreDatabase },
+        { type: "separator" },
         { label: "Open in Web Browser", enabled: ready, click: () => shell.openExternal(serverUrl) },
         { label: "Open Data Folder", click: () => shell.openPath(app.getPath("userData")) },
         { label: "Open Logs Folder", click: () => shell.openPath(logDir) },
         { type: "separator" },
-        { role: "quit", label: "Exit" },
+        { label: "Exit", accelerator: "Alt+F4", click: () => app.quit() },
       ],
     },
     { label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
@@ -269,15 +327,6 @@ function buildMenu() {
       ],
     },
     {
-      label: "Demo",
-      submenu: [
-        { label: "Load Demo Environment…", enabled: ready, click: loadDemo },
-        { label: "Live Simulator", type: "checkbox", checked: !!simTimer, enabled: ready, click: (item) => setSimulator(item.checked) },
-        { type: "separator" },
-        { label: "Remove Demo Data…", enabled: ready, click: clearDemo },
-      ],
-    },
-    {
       label: "Help",
       submenu: [
         {
@@ -287,7 +336,7 @@ function buildMenu() {
               type: "info",
               title: "About SentinelOS",
               message: `SentinelOS ${app.getVersion()}`,
-              detail: `Endpoint monitoring and remote IT support for Windows fleets.\n\nCopyright © 2026 Latif Naderi\nReleased under the MIT License.\n\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node.js ${process.versions.node}\nData folder: ${app.getPath("userData")}`,
+              detail: `Endpoint monitoring and remote IT support for Windows computers.\n\nCopyright © 2026 Latif Naderi\nReleased under the MIT License.${gateway ? `\n\nAgents connect on port 47320.\nCertificate fingerprint:\n${gateway.fingerprint}` : ""}\n\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node.js ${process.versions.node}\nData folder: ${app.getPath("userData")}`,
               icon: fs.existsSync(paths.icon) ? paths.icon : undefined,
             }),
         },
@@ -308,18 +357,19 @@ async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   log("Shutting down…");
-  if (simTimer) clearInterval(simTimer);
   try {
     server?.kill();
   } catch {
     /* already gone */
   }
+  await gateway?.stop().catch(() => {});
   await prisma?.$disconnect().catch(() => {});
   await pgHandle?.stop();
   log("Stopped cleanly.");
 }
 
 app.on("before-quit", (e) => {
+  quitting = true;
   if (shuttingDown) return;
   e.preventDefault();
   shutdown().finally(() => app.exit(0));

@@ -2,10 +2,10 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { effectiveStatus, freshness, healthScore, type EffectiveStatus, type Freshness, type LatestMetric } from "@/lib/device-status";
-import type { Scope } from "@/lib/scope";
 
 export { deviceListParams, type DeviceListParams } from "./device-params";
 import type { DeviceListParams } from "./device-params";
+import { postureSummary, type PostureReport } from "@/lib/posture";
 
 export type DeviceRow = {
   id: string;
@@ -24,7 +24,7 @@ export type DeviceRow = {
   cpu: number | null;
   memory: number | null;
   disk: number | null;
-  isSimulated: boolean;
+  compliance: "compliant" | "at_risk" | "unknown";
 };
 
 type MetricRow = { deviceId: string; cpuPercent: number; memoryPercent: number; diskPercent: number; collectedAt: Date };
@@ -51,9 +51,9 @@ export async function openCriticalAlertCounts(deviceIds: string[]) {
 }
 
 /** Loads all devices in scope with their derived status. Used by the dashboard and inventory. */
-export async function loadDeviceRows(scope: Scope, where: Prisma.DeviceWhereInput = {}): Promise<DeviceRow[]> {
+export async function loadDeviceRows(where: Prisma.DeviceWhereInput = {}): Promise<DeviceRow[]> {
   const devices = await prisma.device.findMany({
-    where: { ...where, isSimulated: scope === "simulated" },
+    where,
     include: { owner: { select: { name: true } }, group: { select: { name: true } } },
   });
   const ids = devices.map((d) => d.id);
@@ -85,7 +85,7 @@ export async function loadDeviceRows(scope: Scope, where: Prisma.DeviceWhereInpu
       cpu: latest?.cpuPercent ?? null,
       memory: latest?.memoryPercent ?? null,
       disk: latest?.diskPercent ?? null,
-      isSimulated: d.isSimulated,
+      compliance: postureSummary(d.posture as PostureReport | null),
     };
   });
 }
@@ -94,7 +94,7 @@ const STATUS_RANK: Record<EffectiveStatus, number> = { CRITICAL: 0, WARNING: 1, 
 
 export const PAGE_SIZE = 25;
 
-export async function listDevices(scope: Scope, p: DeviceListParams) {
+export async function listDevices(p: DeviceListParams) {
   const where: Prisma.DeviceWhereInput = {};
   if (p.q) {
     where.OR = [
@@ -108,9 +108,10 @@ export async function listDevices(scope: Scope, p: DeviceListParams) {
   if (p.group) where.groupId = p.group;
   if (p.tag) where.tags = { has: p.tag };
 
-  let rows = await loadDeviceRows(scope, where);
+  let rows = await loadDeviceRows(where);
   if (p.status === "ATTENTION") rows = rows.filter((r) => r.status === "WARNING" || r.status === "CRITICAL");
   else if (p.status !== "ALL") rows = rows.filter((r) => r.status === p.status);
+  if (p.compliance !== "ALL") rows = rows.filter((r) => r.compliance === p.compliance);
 
   const dir = p.dir === "asc" ? 1 : -1;
   const num = (v: number | null) => (v === null ? -1 : v);
@@ -139,11 +140,11 @@ export async function listDevices(scope: Scope, p: DeviceListParams) {
   return { rows: rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total, page, pages };
 }
 
-export async function inventoryFacets(scope: Scope) {
+export async function inventoryFacets() {
   const [os, groups, tagRows] = await Promise.all([
-    prisma.device.groupBy({ by: ["osName"], where: { isSimulated: scope === "simulated" }, _count: true, orderBy: { osName: "asc" } }),
+    prisma.device.groupBy({ by: ["osName"], _count: true, orderBy: { osName: "asc" } }),
     prisma.deviceGroup.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { devices: true } } } }),
-    prisma.$queryRaw<{ tag: string }[]>`SELECT DISTINCT unnest("tags") AS tag FROM "Device" WHERE "isSimulated" = ${scope === "simulated"} ORDER BY tag`,
+    prisma.$queryRaw<{ tag: string }[]>`SELECT DISTINCT unnest("tags") AS tag FROM "Device" ORDER BY tag`,
   ]);
   return {
     os: os.map((o) => o.osName),

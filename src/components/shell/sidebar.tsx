@@ -2,37 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Activity,
-  AppWindow,
-  Bell,
-  LayoutDashboard,
-  MonitorSmartphone,
-  MonitorUp,
-  ScrollText,
-  Settings,
-  ShieldCheck,
-  Ticket,
-  Users,
-  Workflow,
-} from "lucide-react";
+import { AppWindow, Bell, CircleHelp, LayoutDashboard, MonitorSmartphone, ScrollText, Settings, ShieldCheck, Ticket, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { APP_VERSION } from "@/lib/version";
 
-type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; phase?: number; adminOnly?: boolean };
+type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean };
 
-/** Modules arrive phase by phase. Unbuilt ones are shown but disabled so the roadmap is visible without dead pages. */
 const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/devices", label: "Devices", icon: MonitorSmartphone },
-  { href: "/remote", label: "Remote Access", icon: MonitorUp, phase: 5 },
-  { href: "/monitoring", label: "Monitoring", icon: Activity, phase: 3 },
-  { href: "/alerts", label: "Alerts", icon: Bell, phase: 3 },
-  { href: "/tickets", label: "Tickets", icon: Ticket, phase: 6 },
+  { href: "/alerts", label: "Alerts", icon: Bell },
+  { href: "/tickets", label: "Tickets", icon: Ticket },
+  { href: "/software", label: "Software", icon: AppWindow },
   { href: "/employees", label: "Employees", icon: Users },
-  { href: "/software", label: "Software Inventory", icon: AppWindow, phase: 6 },
-  { href: "/automation", label: "Automation", icon: Workflow, phase: 6 },
   { href: "/audit", label: "Audit Logs", icon: ScrollText, adminOnly: true },
   { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/help", label: "Help", icon: CircleHelp },
 ];
 
 export function Sidebar({ role }: { role: string }) {
@@ -52,19 +37,6 @@ export function Sidebar({ role }: { role: string }) {
         {NAV.filter((n) => !n.adminOnly || role === "ADMIN").map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           const Icon = item.icon;
-          if (item.phase)
-            return (
-              <div
-                key={item.href}
-                className="flex cursor-not-allowed items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-muted-foreground/50"
-                title={`Arrives in Phase ${item.phase}`}
-                aria-disabled
-              >
-                <Icon className="size-4" />
-                <span className="flex-1">{item.label}</span>
-                <span className="rounded border border-border px-1 text-[10px]">P{item.phase}</span>
-              </div>
-            );
           return (
             <Link
               key={item.href}
@@ -80,7 +52,7 @@ export function Sidebar({ role }: { role: string }) {
           );
         })}
       </nav>
-      <div className="border-t p-3 text-[11px] text-muted-foreground">v0.1.0 · Phase 1</div>
+      <div className="border-t p-3 text-[11px] text-muted-foreground">SentinelOS v{APP_VERSION}</div>
     </aside>
   );
 }
@@ -90,7 +62,7 @@ export function MobileNav({ role }: { role: string }) {
   const pathname = usePathname();
   return (
     <nav className="flex gap-1 overflow-x-auto border-b bg-surface px-2 py-1.5 scrollbar-thin lg:hidden" aria-label="Main">
-      {NAV.filter((n) => !n.phase && (!n.adminOnly || role === "ADMIN")).map((item) => {
+      {NAV.filter((n) => !n.adminOnly || role === "ADMIN").map((item) => {
         const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
         const Icon = item.icon;
         return (

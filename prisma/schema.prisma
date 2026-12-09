@@ -79,7 +79,6 @@ model Employee {
   department  String
   jobTitle    String
   isActive    Boolean  @default(true)
-  isSimulated Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   devices     Device[]
@@ -127,9 +126,10 @@ model Device {
   healthScore      Int           @default(0)
   maintenanceMode  Boolean       @default(false)
   heartbeatIntervalSec Int       @default(60)
+  /// Latest security posture reported by the agent (Defender, firewall, BitLocker, updates).
+  posture          Json?
+  postureAt        DateTime?
   tags             String[]      @default([])
-  /// Simulated devices exist only for demos and are always kept separate from real telemetry.
-  isSimulated      Boolean       @default(false)
   enrolledAt       DateTime      @default(now())
   lastSeenAt       DateTime?
   lastAccessedAt   DateTime?
@@ -156,7 +156,6 @@ model Device {
   auditLogs        AuditLog[]
 
   @@index([status])
-  @@index([isSimulated])
   @@index([lastSeenAt])
   @@index([hostname])
   @@index([ownerId])
@@ -176,6 +175,8 @@ model EnrollmentToken {
   maxUses     Int       @default(1)
   useCount    Int       @default(0)
   revokedAt   DateTime?
+  /// The device this token enrolled (set on first use), so the console can show "connected".
+  enrolledDeviceId String?
   createdAt   DateTime  @default(now())
 
   @@index([expiresAt])
@@ -369,7 +370,6 @@ model Alert {
   assignee       User?         @relation("AlertAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   ticketId       String?
   ticket         Ticket?       @relation(fields: [ticketId], references: [id], onDelete: SetNull)
-  isSimulated    Boolean       @default(false)
 
   @@index([status, severity])
   @@index([deviceId, detectedAt])
@@ -412,7 +412,6 @@ model Ticket {
   updatedAt   DateTime       @updatedAt
   resolvedAt  DateTime?
   closedAt    DateTime?
-  isSimulated Boolean        @default(false)
   comments    TicketComment[]
   alerts      Alert[]
 

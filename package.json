@@ -1,6 +1,6 @@
 {
   "name": "sentinelos",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "SentinelOS - enterprise endpoint monitoring and remote IT support platform",
   "scripts": {
@@ -13,9 +13,6 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "demo:seed": "tsx scripts/demo-seed.ts",
-    "demo:simulate": "tsx scripts/demo-simulate.ts",
-    "demo:clear": "tsx scripts/demo-clear.ts",
     "user:create": "tsx scripts/create-user.ts",
     "desktop:icons": "node desktop/scripts/make-icons.mjs",
     "desktop:fetch-postgres": "node desktop/scripts/fetch-postgres.mjs",
@@ -40,6 +37,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.11.3",
+    "selfsigned": "^5.5.0",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"

@@ -1,13 +1,12 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, MonitorSmartphone } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, MonitorSmartphone, ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
-import { getScope } from "@/lib/scope";
 import { deviceListParams, inventoryFacets, listDevices, type DeviceListParams } from "@/lib/queries/devices";
 import { formatPercent, relativeTime } from "@/lib/format";
 import { Badge, Button, Card, EmptyState, Meter, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
-import { FreshnessTag, HealthScore, SimulatedBadge, StatusBadge } from "@/components/status";
+import { FreshnessTag, HealthScore, StatusBadge } from "@/components/status";
 import { DeviceFilters } from "./device-filters";
 import { GroupManager } from "./group-manager";
 
@@ -21,15 +20,14 @@ export default async function DevicesPage({ searchParams }: { searchParams: SP }
   const raw = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
   const parsed = deviceListParams.safeParse(raw);
   const params = parsed.success ? parsed.data : deviceListParams.parse({});
-  const scope = await getScope();
-  const [{ rows, total, page, pages }, facets] = await Promise.all([listDevices(scope, params), inventoryFacets(scope)]);
+  const [{ rows, total, page, pages }, facets] = await Promise.all([listDevices(params), inventoryFacets()]);
 
   const href = (patch: Partial<DeviceListParams>) => {
     const next = { ...params, ...patch };
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(next)) {
       if (v === "" || v === undefined) continue;
-      if ((k === "status" && v === "ALL") || (k === "page" && v === 1) || (k === "sort" && v === "hostname") || (k === "dir" && v === "asc")) continue;
+      if (((k === "status" || k === "compliance") && v === "ALL") || (k === "page" && v === 1) || (k === "sort" && v === "hostname") || (k === "dir" && v === "asc")) continue;
       qs.set(k, String(v));
     }
     const s = qs.toString();
@@ -53,15 +51,26 @@ export default async function DevicesPage({ searchParams }: { searchParams: SP }
     <div className="mx-auto max-w-[1500px]">
       <PageHeader
         title="Devices"
-        description={`${total} device${total === 1 ? "" : "s"} ${params.q || params.status !== "ALL" || params.os || params.group || params.tag ? "match your filters" : "enrolled"}`}
-        actions={can(user.role, "groups:manage") ? <GroupManager groups={facets.groups} /> : null}
+        description={`${total} device${total === 1 ? "" : "s"} ${params.q || params.status !== "ALL" || params.os || params.group || params.tag || params.compliance !== "ALL" ? "match your filters" : "enrolled"}`}
+        actions={
+          <>
+            {can(user.role, "reports:export") && (
+              <Button asChild variant="secondary">
+                <a href="/api/export/devices">
+                  <Download /> Export CSV
+                </a>
+              </Button>
+            )}
+            {can(user.role, "groups:manage") && <GroupManager groups={facets.groups} />}
+          </>
+        }
       />
       <DeviceFilters params={params} facets={facets} />
 
       <Card className="mt-3">
         {rows.length === 0 ? (
-          <EmptyState icon={<MonitorSmartphone />} title={total === 0 && !params.q ? "No devices to show" : "No devices match these filters"}>
-            {scope === "production" ? "Real devices appear after the Windows agent enrols them (Phase 2)." : "Try clearing the filters."}
+          <EmptyState icon={<MonitorSmartphone />} title={total === 0 && !params.q && params.status === "ALL" ? "No computers yet" : "No devices match these filters"}>
+            {total === 0 && !params.q && params.status === "ALL" ? "Use Add device to install the agent on a Windows PC. It appears here within a minute." : "Try clearing the filters."}
           </EmptyState>
         ) : (
           <Table>
@@ -70,6 +79,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: SP }
                 <SortHead field="hostname">Hostname</SortHead>
                 <SortHead field="status">Status</SortHead>
                 <SortHead field="health">Health</SortHead>
+                <Th>Security</Th>
                 <Th>Owner</Th>
                 <Th>Operating system</Th>
                 <Th>IP address</Th>
@@ -87,7 +97,6 @@ export default async function DevicesPage({ searchParams }: { searchParams: SP }
                       {r.hostname}
                     </Link>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                      {r.isSimulated && <SimulatedBadge />}
                       {r.groupName && <Badge>{r.groupName}</Badge>}
                       {r.tags.slice(0, 2).map((t) => (
                         <Badge key={t} tone="info">
@@ -101,6 +110,21 @@ export default async function DevicesPage({ searchParams }: { searchParams: SP }
                   </Td>
                   <Td>
                     <HealthScore score={r.health} />
+                  </Td>
+                  <Td>
+                    {r.compliance === "compliant" ? (
+                      <span className="inline-flex items-center gap-1 text-xs text-ok" title="All reported security checks pass">
+                        <ShieldCheck className="size-4" /> OK
+                      </span>
+                    ) : r.compliance === "at_risk" ? (
+                      <Link href={`/devices/${r.id}?tab=security`} className="inline-flex items-center gap-1 text-xs text-crit hover:underline" title="One or more security checks failed">
+                        <ShieldAlert className="size-4" /> At risk
+                      </Link>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title="Not reported yet">
+                        <ShieldQuestion className="size-4" /> —
+                      </span>
+                    )}
                   </Td>
                   <Td className="text-muted-foreground">{r.ownerName ?? "Unassigned"}</Td>
                   <Td>

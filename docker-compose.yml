@@ -28,7 +28,8 @@ services:
     environment:
       DATABASE_URL: postgresql://sentinel:sentinel@db:5432/sentinelos?schema=public
       REDIS_URL: redis://redis:6379
-      DEMO_MODE: "true"
+      # HTTPS address agents use to reach this server (put it behind a TLS reverse proxy).
+      SENTINEL_AGENT_URLS: ${SENTINEL_AGENT_URLS:-}
       COOKIE_SECURE: "false"
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@sentinelos.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

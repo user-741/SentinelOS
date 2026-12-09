@@ -1,13 +1,13 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { loadDeviceRows } from "@/lib/queries/devices";
-import type { Scope } from "@/lib/scope";
 import type { EffectiveStatus } from "@/lib/device-status";
+import { postureSummary, type PostureReport } from "@/lib/posture";
 
 export type HistoryPoint = { t: string; cpu: number | null; memory: number | null; devices: number };
 
 /** Fleet-average CPU and memory over the last `hours`, bucketed server-side. */
-export async function fleetHistory(scope: Scope, hours = 24): Promise<HistoryPoint[]> {
+export async function fleetHistory(hours = 24): Promise<HistoryPoint[]> {
   const bucketMin = hours <= 6 ? 5 : hours <= 24 ? 15 : 60;
   const rows = await prisma.$queryRaw<{ bucket: Date; cpu: number | null; memory: number | null; devices: bigint }[]>`
     SELECT date_bin(${`${bucketMin} minutes`}::interval, m."collectedAt", TIMESTAMP '2000-01-01') AS bucket,
@@ -15,9 +15,7 @@ export async function fleetHistory(scope: Scope, hours = 24): Promise<HistoryPoi
            AVG(m."memoryPercent")::float8 AS memory,
            COUNT(DISTINCT m."deviceId") AS devices
     FROM "DeviceMetric" m
-    JOIN "Device" d ON d.id = m."deviceId"
-    WHERE d."isSimulated" = ${scope === "simulated"}
-      AND m."collectedAt" >= NOW() - (${hours}::int * INTERVAL '1 hour')
+    WHERE m."collectedAt" >= NOW() - (${hours}::int * INTERVAL '1 hour')
     GROUP BY bucket
     ORDER BY bucket`;
   return rows.map((r) => ({
@@ -28,26 +26,26 @@ export async function fleetHistory(scope: Scope, hours = 24): Promise<HistoryPoi
   }));
 }
 
-export async function dashboardData(scope: Scope) {
-  const isSimulated = scope === "simulated";
-  const [rows, criticalAlerts, openTickets, recentAlerts, recentActivity, recentlyAccessed, history] = await Promise.all([
-    loadDeviceRows(scope),
-    prisma.alert.count({ where: { isSimulated, severity: "CRITICAL", status: { not: "RESOLVED" } } }),
-    prisma.ticket.count({ where: { isSimulated, status: { notIn: ["RESOLVED", "CLOSED"] } } }),
+export async function dashboardData() {
+  const [rows, criticalAlerts, openTickets, postures, counts2, recentAlerts, recentActivity, recentlyAccessed, history] = await Promise.all([
+    loadDeviceRows(),
+    prisma.alert.count({ where: { severity: "CRITICAL", status: { not: "RESOLVED" } } }),
+    prisma.ticket.count({ where: { status: { notIn: ["RESOLVED", "CLOSED"] } } }),
+    prisma.device.findMany({ select: { posture: true } }),
+    Promise.all([prisma.user.count({ where: { isActive: true } }), prisma.employee.count({ where: { isActive: true } }), prisma.device.count({ where: { ownerId: { not: null } } })]),
     prisma.alert.findMany({
-      where: { isSimulated },
       orderBy: { detectedAt: "desc" },
       take: 6,
       include: { device: { select: { id: true, hostname: true } } },
     }),
     prisma.auditLog.findMany({ orderBy: { occurredAt: "desc" }, take: 8 }),
     prisma.device.findMany({
-      where: { isSimulated, lastAccessedAt: { not: null } },
+      where: { lastAccessedAt: { not: null } },
       orderBy: { lastAccessedAt: "desc" },
       take: 5,
       select: { id: true, hostname: true, lastAccessedAt: true },
     }),
-    fleetHistory(scope, 24),
+    fleetHistory(24),
   ]);
 
   const counts: Record<EffectiveStatus, number> = { ONLINE: 0, OFFLINE: 0, WARNING: 0, CRITICAL: 0, MAINTENANCE: 0 };
@@ -86,6 +84,14 @@ export async function dashboardData(scope: Scope) {
     counts,
     criticalAlerts,
     openTickets,
+    compliance: postures.reduce(
+      (acc, d) => {
+        acc[postureSummary(d.posture as PostureReport | null)]++;
+        return acc;
+      },
+      { compliant: 0, at_risk: 0, unknown: 0 }
+    ),
+    onboarding: { users: counts2[0], employees: counts2[1], assigned: counts2[2] },
     avgCpu: avg(reporting.map((r) => r.cpu!)),
     avgMemory: avg(reporting.map((r) => r.memory!)),
     storage,

@@ -54,7 +54,7 @@ export function UtilisationChart({
   const label = { cpu: "CPU", memory: "Memory", disk: "Disk" };
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+      <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <defs>
           {series.map((s) => (
             <linearGradient key={s} id={`g-${s}`} x1="0" y1="0" x2="0" y2="1">

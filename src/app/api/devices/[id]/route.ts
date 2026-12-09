@@ -47,10 +47,10 @@ export const DELETE = handler(async (req: Request, ctx: Ctx) => {
   const user = await requirePermission("devices:delete");
   const id = idSchema.parse((await ctx.params).id);
   const { confirmHostname } = await parseJson(req, deviceDeleteSchema);
-  const device = await prisma.device.findUnique({ where: { id }, select: { hostname: true, isSimulated: true } });
+  const device = await prisma.device.findUnique({ where: { id }, select: { hostname: true } });
   if (!device) throw new HttpError(404, "Device not found");
   if (confirmHostname !== device.hostname) throw new HttpError(422, "Hostname confirmation does not match");
   await prisma.device.delete({ where: { id } });
-  await audit({ actor: user, action: "device.decommission", targetType: "Device", targetId: id, success: true, ipAddress: await clientIp(), details: { hostname: device.hostname, simulated: device.isSimulated } });
+  await audit({ actor: user, action: "device.decommission", targetType: "Device", targetId: id, success: true, ipAddress: await clientIp(), details: { hostname: device.hostname } });
   return NextResponse.json({ ok: true });
 });

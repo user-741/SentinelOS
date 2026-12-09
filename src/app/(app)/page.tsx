@@ -1,7 +1,11 @@
 import Link from "next/link";
-import { AlertTriangle, Bell, Cpu, HardDrive, MemoryStick, MonitorSmartphone, Ticket, WifiOff, Wifi } from "lucide-react";
+import { AlertTriangle, Bell, Cpu, HardDrive, MemoryStick, MonitorSmartphone, ShieldCheck, Ticket, WifiOff, Wifi } from "lucide-react";
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getScope } from "@/lib/scope";
+import { can } from "@/lib/auth/rbac";
+import { isDesktopApp } from "@/lib/agent-config";
+import { GettingStarted } from "@/components/getting-started";
+import { AddDeviceButton } from "@/components/add-device";
 import { dashboardData } from "@/lib/queries/dashboard";
 import { formatDateTime, formatPercent, relativeTime } from "@/lib/format";
 import { STATUS_LABEL } from "@/lib/device-status";
@@ -14,9 +18,10 @@ import { cn } from "@/lib/utils";
 export const metadata = { title: "Overview" };
 
 export default async function OverviewPage() {
-  await getCurrentUser();
-  const scope = await getScope();
-  const d = await dashboardData(scope);
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const d = await dashboardData();
+  const canEnroll = can(user.role, "enrollment:manage");
 
   const healthData = (["ONLINE", "WARNING", "CRITICAL", "MAINTENANCE", "OFFLINE"] as const).map((s) => ({
     name: STATUS_LABEL[s],
@@ -40,19 +45,17 @@ export default async function OverviewPage() {
         actions={<AutoRefresh generatedAt={d.generatedAt.toISOString()} />}
       />
 
+      <GettingStarted devices={d.total} {...d.onboarding} canEnroll={canEnroll} desktop={isDesktopApp()} />
       {d.total === 0 ? (
         <Card>
-          <EmptyState icon={<MonitorSmartphone />} title={scope === "production" ? "No enrolled devices yet" : "No simulated devices"}>
-            {scope === "production" ? (
-              <>
-                Devices appear here once the SentinelOS Windows agent is enrolled (Phase 2). To explore the console now, switch to{" "}
-                <strong>Simulated</strong> in the top bar after running <code className="rounded bg-muted px-1">npm run demo:seed</code>.
-              </>
+          <EmptyState icon={<MonitorSmartphone />} title="No computers yet">
+            <p>Add a Windows PC to start monitoring its health, security and software.</p>
+            {canEnroll ? (
+              <div className="mt-4 flex justify-center">
+                <AddDeviceButton />
+              </div>
             ) : (
-              <>
-                Run <code className="rounded bg-muted px-1">npm run demo:seed</code> to generate demo endpoints, then{" "}
-                <code className="rounded bg-muted px-1">npm run demo:simulate</code> to keep them reporting.
-              </>
+              <p className="mt-2">Ask an administrator to add devices.</p>
             )}
           </EmptyState>
         </Card>
@@ -63,11 +66,35 @@ export default async function OverviewPage() {
             <Stat href="/devices?status=ONLINE" label="Online" value={d.online} icon={<Wifi />} tone="ok" />
             <Stat href="/devices?status=OFFLINE" label="Offline" value={d.offline} icon={<WifiOff />} />
             <Stat href="/devices?status=ATTENTION" label="Need attention" value={d.attention} icon={<AlertTriangle />} tone={d.attention ? "warn" : undefined} />
-            <Stat label="Critical alerts" value={d.criticalAlerts} icon={<Bell />} tone={d.criticalAlerts ? "crit" : undefined} />
-            <Stat label="Open tickets" value={d.openTickets} icon={<Ticket />} />
+            <Stat href="/alerts" label="Critical alerts" value={d.criticalAlerts} icon={<Bell />} tone={d.criticalAlerts ? "crit" : undefined} />
+            <Stat href="/tickets" label="Open tickets" value={d.openTickets} icon={<Ticket />} />
           </div>
 
-          <div className="mt-3 grid gap-3 md:grid-cols-3">
+          <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <Card className="p-4">
+              <div className="flex items-center justify-between text-muted-foreground [&_svg]:size-4">
+                <span className="text-xs font-medium">Security compliance</span>
+                <ShieldCheck />
+              </div>
+              <div className="tabular mt-2 text-2xl font-semibold">
+                {d.compliance.compliant}
+                <span className="text-base font-normal text-muted-foreground"> / {d.total} compliant</span>
+              </div>
+              <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className="bg-ok" style={{ width: `${(d.compliance.compliant / Math.max(1, d.total)) * 100}%` }} />
+                <div className="bg-crit" style={{ width: `${(d.compliance.at_risk / Math.max(1, d.total)) * 100}%` }} />
+              </div>
+              <div className="mt-2 text-xs text-muted-foreground">
+                {d.compliance.at_risk > 0 ? (
+                  <Link href="/devices?compliance=at_risk" className="text-crit hover:underline">
+                    {d.compliance.at_risk} at risk
+                  </Link>
+                ) : (
+                  "No devices at risk"
+                )}
+                {d.compliance.unknown > 0 && ` · ${d.compliance.unknown} not reported yet`}
+              </div>
+            </Card>
             <Gauge label="Average CPU" value={d.avgCpu} icon={<Cpu />} sub="Across reporting devices" />
             <Gauge label="Average memory" value={d.avgMemory} icon={<MemoryStick />} sub="Across reporting devices" />
             <Gauge
@@ -150,9 +177,12 @@ export default async function OverviewPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Recent alerts</CardTitle>
+                <Link href="/alerts" className="text-xs text-primary hover:underline">
+                  All alerts
+                </Link>
               </CardHeader>
               <div className="divide-y">
-                {d.recentAlerts.length === 0 && <EmptyState title="No alerts raised" />}
+                {d.recentAlerts.length === 0 && <EmptyState title="No alerts">Alerts appear when a device has high CPU or memory, low disk space, a stopped critical service, or stops checking in.</EmptyState>}
                 {d.recentAlerts.map((a) => (
                   <Link key={a.id} href={`/devices/${a.device.id}`} className="flex items-start gap-3 px-4 py-2.5 hover:bg-accent/40">
                     <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", a.severity === "CRITICAL" ? "bg-crit" : a.severity === "WARNING" ? "bg-warn" : "bg-primary")} />

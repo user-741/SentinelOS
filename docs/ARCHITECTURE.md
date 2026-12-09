@@ -70,10 +70,6 @@ sentinelos/
 │   ├── seed.ts                  # Roles, alert rules, command allowlist, first admin
 │   └── command-templates.ts     # PowerShell allowlist with typed parameters
 ├── scripts/
-│   ├── demo-profiles.ts         # Simulated endpoint definitions
-│   ├── demo-seed.ts             # Builds the simulated environment (7 days of history)
-│   ├── demo-simulate.ts         # Keeps simulated devices reporting live
-│   ├── demo-clear.ts            # Removes all simulated data
 │   └── create-user.ts           # CLI user creation / recovery
 ├── src/
 │   ├── app/
@@ -94,11 +90,14 @@ sentinelos/
 │   │   ├── audit.ts             # Append-only audit writer
 │   │   ├── api.ts               # Route wrapper: errors, validation, same-origin check
 │   │   ├── rate-limit.ts
-│   │   ├── scope.ts             # Production vs simulated data scope
+│   │   ├── alerts.ts            # Alert engine (dedupe, auto-resolve, offline sweep)
+│   │   ├── agent-*.ts           # Agent schema, ingestion, install command
+│   │   ├── posture.ts           # Security checks
 │   │   └── validation.ts        # Zod schemas for every write
 │   └── middleware.ts            # Unauthenticated redirect at the edge
 ├── tests/                       # Vitest unit tests + live-server integration suite
-├── desktop/                     # Windows desktop app: Electron main process, packaging, bundled PostgreSQL
+├── public/agent/                # The PowerShell agent, installer and uninstaller
+├── desktop/                     # Windows desktop app: Electron main, agent gateway, backup, bundled PostgreSQL
 ├── docs/                        # This file, screenshots
 ├── docker-compose.yml           # Postgres + Redis (+ optional app container)
 └── Dockerfile
@@ -144,7 +143,7 @@ erDiagram
 | Area | Tables | Notes |
 |---|---|---|
 | Identity | `Role`, `User`, `Session` | Bcrypt (cost 12) password hashes; lockout counters; sessions store only a token hash. |
-| Inventory | `Device`, `DeviceGroup`, `Employee` | `Device.isSimulated` and `Employee.isSimulated` separate demo data from real data. `agentDeviceId` is the agent-generated identity. |
+| Inventory | `Device`, `DeviceGroup`, `Employee` | `agentDeviceId` is the GUID the agent generates at install; `posture` holds its latest security report. |
 | Enrolment | `EnrollmentToken`, `DeviceCredential` | Single-use, expiring tokens; per-device secrets (hash only), rotatable and revocable. |
 | Telemetry | `DeviceHeartbeat`, `DeviceMetric`, `ProcessSnapshot`, `NetworkInterface`, `InstalledApplication`, `WindowsService`, `SecurityEvent` | `DeviceMetric(deviceId, collectedAt)` index serves both "latest" and history queries. BigInt IDs for high-volume tables. |
 | Alerting | `AlertRule`, `Alert` | `dedupeKey` + `occurrences` + rule `cooldownSec` prevent alert storms. |
@@ -179,41 +178,38 @@ Freshness is shown separately: **Live** (≤ 1.5 intervals), **Stale** (late but
 | Injection | Prisma parameterises all queries; the few raw SQL queries use tagged templates. PowerShell input only reaches scripts through typed `param()` blocks validated by regex/enum/range, and is never concatenated into script text (tested). |
 | Headers | CSP, `X-Frame-Options: DENY`, `nosniff`, strict referrer policy, permissions policy, no `X-Powered-By`. |
 | Audit | Every privileged action and every sign-in attempt is logged with actor, target, device, result and source IP. Audit write failure fails the request. |
-| Safety guards | Cannot demote or disable yourself; cannot remove the last active admin; decommissioning a device requires typing its hostname. |
+| Safety guards | Cannot demote or disable yourself; cannot remove the last active admin; removing a device requires typing its hostname. |
 | Secrets | Environment variables only; nothing secret is shipped to the browser. |
 | Out of scope by design | No stealth access, hidden surveillance, credential collection, security bypasses, silent software installs or unauthorised persistence. The agent will identify itself, run as a visible service and show a consent prompt for remote sessions. |
 
 ---
 
-## 5. Delivery plan
+## 5. Delivery status
 
-| Phase | Scope | Status |
-|---|---|---|
-| **1** | Architecture, database, authentication + RBAC, audit, overview dashboard, device inventory and detail, employees, settings, demo environment, tests | **Complete** |
-| 2 | .NET Windows agent, expiring enrolment tokens, device credentials, heartbeats, metric ingestion API, Redis | Next |
-| 3 | Alert engine (thresholds, duration, cooldown, dedupe), alert centre, SSE live updates, monitoring page, retention jobs | |
-| 4 | Remote PowerShell from the allowlist, confirmation flow for disruptive actions, troubleshooting playbooks (detect, recommend, approve, run, verify, record) | |
-| 5 | Remote desktop through a standard protocol gateway, session approval and consent, expiry, emergency termination | |
-| 6 | Ticketing, software inventory views, automation workflows | |
-| 7 | Security review, load testing, deployment guide | |
+| Area | Status |
+|---|---|
+| Console, database, authentication, roles, audit, dashboard, inventory | Done (0.1) |
+| Windows desktop app with bundled PostgreSQL | Done (0.1) |
+| Agent (PowerShell), enrolment codes, pinned HTTPS gateway, check-ins | Done (0.2) |
+| Security posture, alerts (thresholds, dedupe, auto-resolve, offline sweep) | Done (0.2) |
+| Remote commands from the allowlist, with confirmation and audit | Done (0.2) |
+| Tickets, software inventory, CSV exports, backup and restore, tray | Done (0.2) |
+| Remote desktop through a standard protocol gateway | Not started |
+| Scheduled automation workflows, email notifications, code signing | Not started |
 
-### Phase 1 implementation plan (as delivered)
+### Agent data flow (0.2)
 
-1. Prisma schema for every entity, initial SQL migration, idempotent seed.
-2. Session authentication, password policy, lockout, rate limiting, RBAC catalogue, audit writer.
-3. Website and installable app (manifest, icons, service worker, offline screen). App shell: sidebar navigation (later-phase modules shown disabled with their phase number, never as empty pages), top bar with Production/Simulated switch, mobile navigation.
-4. Overview dashboard from live queries: counts by derived status, critical alerts, open tickets, fleet CPU/RAM averages and 24-hour history, storage health, OS distribution, top utilisation, recent alerts, recent audit activity, recently accessed devices, last check-in.
-5. Device inventory: search, status/OS/group/tag filters, sortable columns, pagination, groups, tags, owner assignment, maintenance mode, decommission.
-6. Device detail tabs: overview, hardware, performance (1h/6h/24h/7d), processes, applications, services, network, security events, support history, activity.
-7. Employees, audit log viewer with filters, settings (password change, user management).
-8. Demo environment: 14 simulated endpoints with 7 days of history and a live simulator, labelled everywhere and never mixed with production data.
-9. Tests: unit tests for status logic, RBAC, validation, rate limiting and the command allowlist; integration tests against a running server.
-
-### Phase 2 design notes (agent)
-
-- **Identity:** on first run the agent creates a random device ID and stores it in a DPAPI-protected file under `ProgramData\SentinelOS`.
-- **Enrolment:** the installer takes a single-use enrolment token (default expiry 24 h). `POST /api/agent/enroll` exchanges it for a per-device secret; the server stores only its hash.
-- **Transport:** HTTPS only; every request is signed with an HMAC over method, path, timestamp and body hash, and requests older than 5 minutes are rejected (replay protection).
-- **Heartbeats:** configurable interval (default 60 s), exponential backoff with jitter on failure, local buffering of metrics while offline.
-- **Collection:** CPU, memory, disk, network counters, OS/hardware inventory, installed apps (uninstall registry keys), selected services, a small set of event-log channels.
-- **The demo simulator** will switch to posting through the same ingestion API, so the whole pipeline is exercised end to end.
+```mermaid
+sequenceDiagram
+  participant A as Agent (scheduled task, every minute)
+  participant G as Gateway :47320 (HTTPS, pinned cert)
+  participant C as Console (127.0.0.1)
+  participant D as PostgreSQL
+  A->>G: POST /api/agent/checkin (Bearer device credential)
+  G->>C: forward (agent endpoints only)
+  C->>D: facts, metric, heartbeat, inventory, posture
+  C->>D: evaluate alerts (open / refresh / resolve)
+  C-->>A: pendingJobs, inventoryWanted
+  A->>G: POST /api/agent/jobs (if jobs are waiting)
+  A->>G: POST /api/agent/jobs/:id (result)
+```

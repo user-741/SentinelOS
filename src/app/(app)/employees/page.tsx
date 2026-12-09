@@ -4,9 +4,7 @@ import { Users } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
-import { getScope } from "@/lib/scope";
 import { Badge, Card, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
-import { SimulatedBadge } from "@/components/status";
 import { EmployeeActions, NewEmployeeButton } from "./employee-actions";
 
 export const metadata = { title: "Employees" };
@@ -17,10 +15,8 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const q = (sp.q ?? "").slice(0, 100);
   const showInactive = sp.inactive === "1";
-  const scope = await getScope();
   const employees = await prisma.employee.findMany({
     where: {
-      isSimulated: scope === "simulated",
       ...(showInactive ? {} : { isActive: true }),
       ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }, { department: { contains: q, mode: "insensitive" } }] } : {}),
     },
@@ -31,7 +27,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="mx-auto max-w-[1500px]">
-      <PageHeader title="Employees" description="People who are assigned managed devices." actions={manage && scope === "production" ? <NewEmployeeButton /> : null} />
+      <PageHeader title="Employees" description="People who are assigned managed devices." actions={manage ? <NewEmployeeButton /> : null} />
       <form className="mb-3 flex flex-wrap items-center gap-3 text-sm">
         <input
           name="q"
@@ -47,7 +43,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       <Card>
         {employees.length === 0 ? (
           <EmptyState icon={<Users />} title="No employees found">
-            {manage && scope === "production" ? "Add employees so devices can be assigned to them." : null}
+            {manage ? "Add the people who use your computers, then assign each device to its owner on the device page." : null}
           </EmptyState>
         ) : (
           <Table>
@@ -66,7 +62,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
               {employees.map((e) => (
                 <tr key={e.id} className="hover:bg-accent/40">
                   <Td className="font-medium">
-                    {e.name} {e.isSimulated && <SimulatedBadge />}
+                    {e.name}
                   </Td>
                   <Td className="text-muted-foreground">{e.email}</Td>
                   <Td>{e.department}</Td>
