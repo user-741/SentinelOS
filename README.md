@@ -23,7 +23,7 @@ Next.js 15 (App Router) · TypeScript · Progressive Web App (manifest + service
 
 ## Quick start
 
-**Windows, one step:** install [Node.js LTS](https://nodejs.org) and [Docker Desktop](https://www.docker.com/products/docker-desktop) (or a local PostgreSQL 16), then in the project folder run:
+**Windows, one step:** install [Node.js LTS](https://nodejs.org) and [Docker Desktop](https://www.docker.com/products/docker-desktop) (or a local PostgreSQL 16), then double-click **setup.cmd** in the project folder (first time only) and **start.cmd** to run it. Or from PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1   # first time only
