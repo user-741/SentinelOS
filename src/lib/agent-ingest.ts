@@ -66,27 +66,27 @@ export async function recordCheckin(device: KnownDevice, agentVersion: string, f
     changes.push(...diffFacts(device, { ...f, osVersion: f.osVersion }));
     if (posture !== undefined) changes.push(...diffPosture(device.posture as PostureReport | null, posture as PostureReport));
   }
-  await prisma.$transaction([
-    prisma.device.update({
-      where: { id: device.id },
-      data: { ...deviceFieldsFromFacts(facts), agentVersion, lastSeenAt: now, ...(posture !== undefined ? { posture: posture as never, postureAt: now } : {}) },
-    }),
-    prisma.deviceHeartbeat.create({ data: { deviceId: device.id, receivedAt: now, agentVersion, uptimeSec: facts.uptimeSec ?? null } }),
-    prisma.deviceMetric.create({
-      data: {
-        deviceId: device.id,
-        collectedAt: now,
-        cpuPercent: metrics.cpuPercent,
-        memoryPercent: metrics.memoryPercent,
-        memoryUsedBytes: big(metrics.memoryUsedBytes) ?? null,
-        diskPercent: metrics.diskPercent,
-        diskFreeBytes: big(metrics.diskFreeBytes) ?? null,
-        netInBytesPerSec: metrics.netInBytesPerSec ?? null,
-        netOutBytesPerSec: metrics.netOutBytesPerSec ?? null,
-        processCount: metrics.processCount ?? null,
-      },
-    }),
-  ]);
+  // Three independent writes, one after another. Not one transaction: under heavy load a
+  // transaction has to wait for a free connection to start, while single queries simply queue.
+  await prisma.device.update({
+    where: { id: device.id },
+    data: { ...deviceFieldsFromFacts(facts), agentVersion, lastSeenAt: now, ...(posture !== undefined ? { posture: posture as never, postureAt: now } : {}) },
+  });
+  await prisma.deviceHeartbeat.create({ data: { deviceId: device.id, receivedAt: now, agentVersion, uptimeSec: facts.uptimeSec ?? null } });
+  await prisma.deviceMetric.create({
+    data: {
+      deviceId: device.id,
+      collectedAt: now,
+      cpuPercent: metrics.cpuPercent,
+      memoryPercent: metrics.memoryPercent,
+      memoryUsedBytes: big(metrics.memoryUsedBytes) ?? null,
+      diskPercent: metrics.diskPercent,
+      diskFreeBytes: big(metrics.diskFreeBytes) ?? null,
+      netInBytesPerSec: metrics.netInBytesPerSec ?? null,
+      netOutBytesPerSec: metrics.netOutBytesPerSec ?? null,
+      processCount: metrics.processCount ?? null,
+    },
+  });
   if (inventory) changes.push(...(await replaceInventory(device.id, inventory, now)));
   if (changes.length)
     await prisma.deviceChange.createMany({

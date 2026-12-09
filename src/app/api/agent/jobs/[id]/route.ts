@@ -5,6 +5,7 @@ import { handler, HttpError, parseJson } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { authenticateAgent } from "@/lib/agent-ingest";
 import { idSchema } from "@/lib/validation";
+import { onJobFinished } from "@/lib/jobs";
 
 const MAX = 256 * 1024;
 const body = z.object({
@@ -33,6 +34,7 @@ export const POST = handler(async (req: Request, ctx: { params: Promise<{ id: st
       completedAt: done ? new Date() : null,
     },
   });
+  if (done) await onJobFinished({ ...job, status: input.status, stdout: input.stdout ?? null }).catch((e) => console.error(JSON.stringify({ level: "error", msg: "job hook failed", err: String(e) })));
   if (done)
     await audit({
       actor: job.requestedBy,

@@ -112,6 +112,18 @@ function createWindow() {
     autoHideMenuBar: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
+  // Remote Desktop files from the console open straight in Remote Desktop Connection.
+  win.webContents.session.on("will-download", (_e, item) => {
+    if (!item.getFilename().toLowerCase().endsWith(".rdp")) return;
+    const file = path.join(app.getPath("temp"), `sentinelos-${Date.now()}-${path.basename(item.getFilename())}`);
+    item.setSavePath(file);
+    item.once("done", (_ev, state) => {
+      if (state !== "completed") return;
+      void shell.openPath(file).then((err) => err && log(`Could not open Remote Desktop file: ${err}`));
+      // mstsc reads the file when it starts; tidy it up afterwards.
+      setTimeout(() => fs.rmSync(file, { force: true }), 120_000).unref();
+    });
+  });
   win.once("ready-to-show", () => {
     if (!process.argv.includes("--hidden")) win?.show();
   });
@@ -237,7 +249,9 @@ function createTray() {
 
 function refreshTrayMenu() {
   if (!tray) return;
-  const login = app.getLoginItemSettings();
+  // Same name and arguments for reading and writing, so Windows finds the entry (and the uninstaller can remove it).
+  const LOGIN = { name: APP_NAME, args: ["--hidden"] };
+  const login = app.getLoginItemSettings(LOGIN);
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: "Open SentinelOS", click: showWindow },
@@ -247,7 +261,7 @@ function refreshTrayMenu() {
         type: "checkbox",
         checked: login.openAtLogin,
         click: (item) => {
-          app.setLoginItemSettings({ openAtLogin: item.checked, args: ["--hidden"] });
+          app.setLoginItemSettings({ ...LOGIN, openAtLogin: item.checked });
           refreshTrayMenu();
         },
       },

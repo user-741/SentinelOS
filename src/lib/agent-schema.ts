@@ -80,6 +80,7 @@ export const postureSchema = z.object({
   firewall: z.object({ domain: tri, private: tri, public: tri }).partial().optional(),
   bitlocker: z.object({ protection: z.enum(["On", "Off", "Unknown"]).catch("Unknown") }).partial().optional(),
   updates: z.object({ lastInstalledAt: z.coerce.date().nullable().optional(), lastInstalledKb: optStr(40), rebootRequired: tri }).partial().optional(),
+  remoteDesktop: z.object({ enabled: tri, nla: tri, port: optNum }).partial().optional(),
 });
 export type Posture = z.infer<typeof postureSchema>;
 

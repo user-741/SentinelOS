@@ -6,7 +6,9 @@ import { env } from "@/lib/env";
 import { formatDateTime, relativeTime, enumLabel } from "@/lib/format";
 import { PASSWORD_RULES } from "@/lib/auth/password";
 import { Badge, Card, CardContent, CardHeader, CardTitle, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
-import { AlertRulesForm, ChangePasswordForm, NewUserButton, TwoStepCard, UserRowActions } from "./settings-client";
+import { AlertRulesForm, ChangePasswordForm, NewUserButton, NotificationSettings, TwoStepCard, UserRowActions } from "./settings-client";
+import { decryptSecret } from "@/lib/auth/totp";
+import { maskTarget } from "@/lib/notify-format";
 import { agentEndpoint, isDesktopApp } from "@/lib/agent-config";
 
 export const metadata = { title: "Settings" };
@@ -24,6 +26,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const cfg = env();
   const endpoint = agentEndpoint();
   const rules = can(me.role, "alerts:configure") ? await prisma.alertRule.findMany({ orderBy: { type: "asc" } }) : [];
+  const canNotify = can(me.role, "notifications:manage");
+  const [channels, smtpRow] = canNotify ? await Promise.all([prisma.notificationChannel.findMany({ orderBy: { createdAt: "asc" } }), prisma.appSetting.findUnique({ where: { key: "smtp" } })]) : [[], null];
+  const smtpValue = smtpRow?.value as { host: string; port: number; secure: boolean; user?: string; from: string; passwordEnc?: string } | undefined;
+  const readTarget = (c: { kind: string; target: string }) => {
+    try {
+      const t = decryptSecret(c.target);
+      return t ? maskTarget(c.kind, t) : "(can't be read on this computer)";
+    } catch {
+      return "(hidden)";
+    }
+  };
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-4">
@@ -111,6 +124,21 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               ))}
             </tbody>
           </Table>
+        </Card>
+      )}
+
+      {canNotify && (
+        <Card id="notifications" className="scroll-mt-20">
+          <CardHeader>
+            <CardTitle>Notifications</CardTitle>
+            <span className="text-xs text-muted-foreground">Email, Microsoft Teams, Slack, Discord</span>
+          </CardHeader>
+          <CardContent>
+            <NotificationSettings
+              smtp={smtpValue ? { host: smtpValue.host, port: smtpValue.port, secure: smtpValue.secure, user: smtpValue.user, from: smtpValue.from, hasPassword: !!smtpValue.passwordEnc } : null}
+              channels={channels.map((c) => ({ id: c.id, name: c.name, kind: c.kind, target: readTarget(c), minSeverity: c.minSeverity, notifyResolved: c.notifyResolved, isEnabled: c.isEnabled, lastSentAt: c.lastSentAt?.toISOString() ?? null, lastError: c.lastError }))}
+            />
+          </CardContent>
         </Card>
       )}
 

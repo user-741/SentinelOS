@@ -4,7 +4,23 @@ export async function startBackgroundJobs() {
   const { sweepOfflineDevices } = await import("@/lib/alerts");
   const log = (msg: string, err?: unknown) => console.error(JSON.stringify({ level: "error", msg, err: String(err) }));
 
+  const { sweepJobs } = await import("@/lib/jobs");
   setInterval(() => sweepOfflineDevices(prisma).catch((e) => log("offline sweep failed", e)), 60_000).unref();
+  setInterval(() => sweepJobs().catch((e) => log("job sweep failed", e)), 60_000).unref();
+  const { tickSchedules, tickAlertTriggers } = await import("@/lib/automation");
+  const { tickNotifications } = await import("@/lib/notify");
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      await tickSchedules().catch((e) => log("automation schedule failed", e));
+      await tickAlertTriggers().catch((e) => log("automation alert trigger failed", e));
+      await tickNotifications().catch((e) => log("notifications failed", e));
+    } finally {
+      busy = false;
+    }
+  }, 30_000).unref();
   setInterval(async () => {
     try {
       const day = 86_400_000;

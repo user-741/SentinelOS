@@ -116,6 +116,7 @@ export function diffPosture(before: PostureReport | null | undefined, after: Pos
   ];
   const bl = (v?: string) => (v === "On" ? true : v === "Off" ? false : null);
   out.push(...onOff("BitLocker", bl(before.bitlocker?.protection), bl(after.bitlocker?.protection)));
+  out.push(...onOff("Remote Desktop", before.remoteDesktop?.enabled, after.remoteDesktop?.enabled));
   const kbA = before.updates?.lastInstalledKb, kbB = after.updates?.lastInstalledKb;
   if (kbB && kbA !== kbB) out.push({ category: "SYSTEM", kind: "installed", subject: `Windows update ${kbB}` });
   return out;

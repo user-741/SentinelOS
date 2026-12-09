@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { RemoteDesktopButton } from "./remote-desktop";
+import { rdpState } from "@/lib/rdp";
+import { DeviceUpdateButtons } from "@/app/(app)/updates/update-actions";
+import { parseInstallResult } from "@/lib/updates";
 import { CategoryIcon, CATEGORY_LABEL, ChangesBeforeAlert } from "@/components/change-list";
 import { changesBeforeAlerts } from "@/lib/queries/changes";
 import { describeChange, LOOKBACK_HOURS } from "@/lib/changes";
@@ -94,11 +98,16 @@ export default async function DevicePage({ params, searchParams }: Props) {
             </span>
           </div>
         </div>
-        {can(user.role, "commands:execute") && (
-          <Link href={tabHref("commands")} className="inline-flex h-9 items-center gap-2 rounded-md border bg-accent px-3 text-sm hover:bg-muted">
-            <TerminalSquare className="size-4" /> Run command
-          </Link>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {can(user.role, "remote:connect") && (
+            <RemoteDesktopButton deviceId={id} hostname={device.hostname} state={rdpState(device)} canEnable={can(user.role, "commands:execute")} />
+          )}
+          {can(user.role, "commands:execute") && (
+            <Link href={tabHref("commands")} className="inline-flex h-9 items-center gap-2 rounded-md border bg-accent px-3 text-sm hover:bg-muted">
+              <TerminalSquare className="size-4" /> Run command
+            </Link>
+          )}
+        </div>
       </div>
 
       <nav className="mb-4 flex overflow-x-auto border-b scrollbar-thin" aria-label="Device sections">
@@ -211,7 +220,12 @@ export default async function DevicePage({ params, searchParams }: Props) {
       {tab === "applications" && <ApplicationsTab id={id} />}
       {tab === "services" && <ServicesTab id={id} />}
       {tab === "network" && <NetworkTab id={id} />}
-      {tab === "security" && <PostureTab posture={device.posture as PostureReport | null} reportedAt={device.postureAt} />}
+      {tab === "security" && (
+        <div className="space-y-4">
+          <PostureTab posture={device.posture as PostureReport | null} reportedAt={device.postureAt} />
+          <UpdatesSection id={id} scannedAt={device.updatesScannedAt} canRun={can(user.role, "commands:execute")} />
+        </div>
+      )}
       {tab === "events" && <SecurityTab id={id} />}
       {tab === "alerts" && <AlertsTab id={id} canManage={can(user.role, "alerts:manage")} />}
       {tab === "changes" && <ChangesTab id={id} category={sp.category} before={sp.before} canExport={can(user.role, "reports:export")} />}
@@ -519,7 +533,7 @@ function PostureTab({ posture, reportedAt }: { posture: PostureReport | null; re
               <div className="text-sm text-muted-foreground">{c.detail}</div>
               {c.ok === false && <div className="mt-1 text-xs text-foreground/80">How to fix: {c.fix}</div>}
             </div>
-            <Badge tone={c.ok === true ? "ok" : c.ok === false ? "crit" : "neutral"}>{c.ok === true ? "pass" : c.ok === false ? "fail" : "unknown"}</Badge>
+            <Badge tone={c.ok === true ? "ok" : c.ok === false ? "crit" : "neutral"}>{c.ok === true ? "Pass" : c.ok === false ? "Fail" : "Unknown"}</Badge>
           </div>
         ))}
       </div>
@@ -561,6 +575,72 @@ async function AlertsTab({ id, canManage }: { id: string; canManage: boolean }) 
             </div>
           ))}
         </div>
+      )}
+    </Card>
+  );
+}
+
+async function UpdatesSection({ id, scannedAt, canRun }: { id: string; scannedAt: Date | null; canRun: boolean }) {
+  const [updates, jobs] = await Promise.all([
+    prisma.deviceUpdate.findMany({ where: { deviceId: id }, orderBy: [{ isSecurity: "desc" }, { title: "asc" }] }),
+    prisma.commandExecution.findMany({
+      where: { deviceId: id, template: { key: { in: ["scan-windows-updates", "install-windows-updates"] } } },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: { id: true, status: true, createdAt: true, completedAt: true, stdout: true, stderr: true, template: { select: { key: true } } },
+    }),
+  ]);
+  const running = jobs.find((j) => ["QUEUED", "DISPATCHED", "RUNNING"].includes(j.status));
+  const lastInstall = jobs.find((j) => j.template.key === "install-windows-updates" && !["QUEUED", "DISPATCHED", "RUNNING"].includes(j.status));
+  const result = lastInstall ? parseInstallResult(lastInstall.stdout) : null;
+  const security = updates.filter((u) => u.isSecurity).length;
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Windows updates</CardTitle>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {scannedAt ? `Last checked ${relativeTime(scannedAt)}. ${updates.length} missing, ${security} of them security.` : "Not checked yet."}
+            {running ? ` ${running.template.key === "scan-windows-updates" ? "Checking" : "Installing"} now (started ${relativeTime(running.createdAt)}).` : ""}
+          </p>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {canRun && <DeviceUpdateButtons deviceId={id} hasSecurity={security > 0} />}
+        {lastInstall && (
+          <div className="rounded-md border px-3 py-2 text-sm">
+            <span className="font-medium">Last install {relativeTime(lastInstall.completedAt ?? lastInstall.createdAt)}: </span>
+            {result
+              ? `${result.installed.length} installed${result.failed.length ? `, ${result.failed.length} failed` : ""}${result.message ? ` (${result.message})` : ""}${result.restartScheduled ? ". Restart scheduled" : result.rebootRequired ? ". Restart needed" : ""}.`
+              : lastInstall.status === "SUCCEEDED"
+                ? "Finished."
+                : `${enumLabel(lastInstall.status)}. ${lastInstall.stderr?.split("\n")[0] ?? ""}`}
+          </div>
+        )}
+      </CardContent>
+      {updates.length > 0 && (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Update</Th>
+              <Th>KB</Th>
+              <Th>Type</Th>
+              <Th>Severity</Th>
+              <Th>Size</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {updates.map((u) => (
+              <tr key={u.id}>
+                <Td className="max-w-[520px]">{u.title}</Td>
+                <Td className="font-mono text-xs">{u.kb ?? "-"}</Td>
+                <Td className="text-xs">{u.category ?? "-"}</Td>
+                <Td>{u.severity ? <Badge tone={u.severity === "Critical" ? "crit" : u.severity === "Important" ? "warn" : "neutral"}>{u.severity}</Badge> : <span className="text-muted-foreground">-</span>}</Td>
+                <Td className="tabular text-xs">{u.sizeBytes ? formatBytes(Number(u.sizeBytes)) : "-"}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
       )}
     </Card>
   );

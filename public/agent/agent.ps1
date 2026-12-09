@@ -13,7 +13,7 @@
 param([switch]$Enroll, [string]$Token)
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '0.3.0'
+$AgentVersion = '0.4.0'
 $Root = Join-Path $env:ProgramData 'SentinelOS\Agent'
 $ConfigFile = Join-Path $Root 'config.json'
 $CredFile = Join-Path $Root 'credential.bin'
@@ -206,17 +206,26 @@ function Get-Posture {
     if ($ev) { $bl = if ($ev.ProtectionStatus -eq 1) { 'On' } else { 'Off' } }
   }
   $hf = Get-Safe { Get-HotFix | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 1 }
+  $rdp = @{}
+  $ts = Get-Safe { Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' }
+  if ($ts) {
+    $tcp = Get-Safe { Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' }
+    $rdp = @{ enabled = ([int]$ts.fDenyTSConnections -eq 0); nla = $(if ($tcp) { [int]$tcp.UserAuthentication -eq 1 } else { $null }); port = $(if ($tcp) { [int]$tcp.PortNumber } else { $null }) }
+  }
   $reboot = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
   @{
     defender = $defender
     firewall = $firewall
     bitlocker = @{ protection = $bl }
+    remoteDesktop = $rdp
     updates = @{ lastInstalledAt = $(if ($hf) { Get-Iso $hf.InstalledOn } else { $null }); lastInstalledKb = $(if ($hf) { [string]$hf.HotFixID } else { $null }); rebootRequired = [bool]$reboot }
   }
 }
 
 # --- Commands requested from the console -------------------------------------------------------
-function Test-JobParameters($Spec, $Values) {
+# Background jobs receive parameters through a JSON file (never a command line), so shell
+# characters are only refused for normal jobs. The pattern from the server always applies.
+function Test-JobParameters($Spec, $Values, [bool]$ViaFile = $false) {
   foreach ($p in @($Spec)) {
     $v = $null
     if ($Values -and ($Values.PSObject.Properties.Name -contains $p.name)) { $v = $Values.($p.name) }
@@ -224,7 +233,7 @@ function Test-JobParameters($Spec, $Values) {
     switch ($p.type) {
       'int' { $n = 0; if (-not [int]::TryParse("$v", [ref]$n) -or $n -lt $p.min -or $n -gt $p.max) { return "Invalid $($p.name)" } }
       'enum' { if (@($p.values) -notcontains "$v") { return "Invalid $($p.name)" } }
-      default { if ("$v" -notmatch $p.pattern -or "$v" -match '["`$;&|<>]') { return "Invalid $($p.name)" } }
+      default { if ("$v" -notmatch $p.pattern -or (-not $ViaFile -and "$v" -match '["`$;&|<>]')) { return "Invalid $($p.name)" } }
     }
   }
   return $null
@@ -236,9 +245,10 @@ function Invoke-Jobs([string]$Credential) {
   foreach ($job in @($r.Body.jobs)) {
     if (-not $job) { continue }
     Write-Log "Running command '$($job.name)' ($($job.id))"
-    $bad = Test-JobParameters $job.parameterSpec $job.parameters
+    $bad = Test-JobParameters $job.parameterSpec $job.parameters ([bool]$job.background)
     if ($bad) { Send-Json "/api/agent/jobs/$($job.id)" @{ status = 'FAILED'; exitCode = -1; stderr = "Rejected by agent: $bad" } $Credential | Out-Null; continue }
     Send-Json "/api/agent/jobs/$($job.id)" @{ status = 'RUNNING' } $Credential | Out-Null
+    if ($job.background) { Start-BackgroundJob $job; continue }
     $dir = Join-Path $Root 'jobs'
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     $file = Join-Path $dir "$($job.id).ps1"
@@ -264,6 +274,77 @@ function Invoke-Jobs([string]$Credential) {
     Remove-Item $file -Force -ErrorAction SilentlyContinue
     Send-Json "/api/agent/jobs/$($job.id)" $result $Credential | Out-Null
     Write-Log "Command $($job.id) finished: $($result.status)"
+  }
+}
+
+# Long jobs (Windows updates, software installs) run in their own process, so the agent keeps
+# checking in every minute while they work. Each one has a folder under jobs\bg\<id>.
+function Start-BackgroundJob($job) {
+  $dir = Join-Path $Root "jobs\bg\$($job.id)"
+  New-Item -ItemType Directory -Path $dir -Force | Out-Null
+  Set-Content -Path (Join-Path $dir 'job.ps1') -Value ([string]$job.script) -Encoding UTF8
+  $p = @{}
+  if ($job.parameters) { foreach ($prop in $job.parameters.PSObject.Properties) { $p[$prop.Name] = [string]$prop.Value } }
+  Set-Content -Path (Join-Path $dir 'params.json') -Value ($p | ConvertTo-Json -Compress) -Encoding UTF8
+  $runner = @'
+$ErrorActionPreference = 'Continue'
+$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$h = @{}
+$raw = Get-Content (Join-Path $dir 'params.json') -Raw | ConvertFrom-Json
+if ($raw) { foreach ($x in $raw.PSObject.Properties) { $h[$x.Name] = [string]$x.Value } }
+$code = 0
+try {
+  & (Join-Path $dir 'job.ps1') @h 1> (Join-Path $dir 'out.txt') 2> (Join-Path $dir 'err.txt')
+  if ($LASTEXITCODE) { $code = $LASTEXITCODE } elseif (-not $?) { $code = 1 }
+} catch { ($_ | Out-String) | Add-Content (Join-Path $dir 'err.txt'); $code = 1 }
+Set-Content -Path (Join-Path $dir 'exit.txt') -Value $code
+'@
+  Set-Content -Path (Join-Path $dir 'runner.ps1') -Value $runner -Encoding UTF8
+  $proc = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $dir 'runner.ps1')`"") -WindowStyle Hidden -PassThru
+  $timeout = [int]$job.timeoutSec
+  if ($timeout -le 0) { $timeout = 3600 }
+  @{ pid = $proc.Id; started = (Get-Date).ToString('o'); processStart = (Get-Safe { $proc.StartTime.ToString('o') }); timeoutSec = $timeout } | ConvertTo-Json -Compress | Set-Content -Path (Join-Path $dir 'meta.json') -Encoding UTF8
+  Write-Log "Started background command $($job.id) (process $($proc.Id))"
+}
+
+function Read-JobText([string]$Path) {
+  if (-not (Test-Path $Path)) { return '' }
+  $t = [string](Get-Content $Path -Raw -ErrorAction SilentlyContinue)
+  if ($t.Length -gt 250000) { $t = $t.Substring(0, 250000) }
+  return $t
+}
+
+function Update-BackgroundJobs([string]$Credential) {
+  $base = Join-Path $Root 'jobs\bg'
+  if (-not (Test-Path $base)) { return }
+  foreach ($d in @(Get-ChildItem $base -Directory -ErrorAction SilentlyContinue)) {
+    $metaFile = Join-Path $d.FullName 'meta.json'
+    if (-not (Test-Path $metaFile)) { Remove-Item $d.FullName -Recurse -Force -ErrorAction SilentlyContinue; continue }
+    $meta = Get-Content $metaFile -Raw | ConvertFrom-Json
+    $exitFile = Join-Path $d.FullName 'exit.txt'
+    $result = $null
+    if (Test-Path $exitFile) {
+      $code = [int]((Get-Content $exitFile -Raw).Trim())
+      $result = @{ status = $(if ($code -eq 0) { 'SUCCEEDED' } else { 'FAILED' }); exitCode = $code; stdout = (Read-JobText (Join-Path $d.FullName 'out.txt')); stderr = (Read-JobText (Join-Path $d.FullName 'err.txt')) }
+    } else {
+      $proc = Get-Process -Id ([int]$meta.pid) -ErrorAction SilentlyContinue
+      # A process with the same id but a different start time is a new process (the PC restarted).
+      $same = $proc -and (-not $meta.processStart -or [math]::Abs(((Get-Safe { $proc.StartTime }) - [datetime]$meta.processStart).TotalSeconds) -lt 5)
+      $elapsed = ((Get-Date) - [datetime]$meta.started).TotalSeconds
+      if (-not $same) {
+        $result = @{ status = 'FAILED'; exitCode = -1; stdout = (Read-JobText (Join-Path $d.FullName 'out.txt')); stderr = 'The command stopped before it finished (the PC may have restarted or shut down).' }
+      } elseif ($elapsed -gt [int]$meta.timeoutSec) {
+        try { & taskkill.exe /PID ([int]$meta.pid) /T /F 2>&1 | Out-Null } catch { }
+        $result = @{ status = 'TIMED_OUT'; exitCode = -1; stdout = (Read-JobText (Join-Path $d.FullName 'out.txt')); stderr = "Stopped after $($meta.timeoutSec) seconds" }
+      }
+    }
+    if ($result) {
+      $r = Send-Json "/api/agent/jobs/$($d.Name)" $result $Credential
+      if ($r.Status -eq 200 -or $r.Status -eq 404) {
+        Remove-Item $d.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Log "Background command $($d.Name) finished: $($result.status)"
+      }
+    }
   }
 }
 
@@ -314,6 +395,7 @@ try {
   if ($body.inventory) { $State['inventoryAt'] = (Get-Date).ToString('o'); $State['inventoryWanted'] = $false }
   elseif ($r.Body.inventoryWanted) { $State['inventoryWanted'] = $true }
   Save-State
+  Update-BackgroundJobs $credential
   if ($r.Body.pendingJobs -gt 0) { Invoke-Jobs $credential }
   Update-Agent ([string]$r.Body.latestAgentVersion)
 } catch {

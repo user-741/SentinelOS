@@ -196,8 +196,9 @@ Freshness is shown separately: **Live** (≤ 1.5 intervals), **Stale** (late but
 | Tickets, software inventory, CSV exports, backup and restore, tray | Done (0.2) |
 | Change timeline (What changed?) with alert correlation | Done (0.3) |
 | Two-step sign-in (TOTP, recovery codes, admin reset) | Done (0.3) |
-| Remote desktop through a standard protocol gateway | Not started |
-| Patch management, software deployment, scheduled automation, email notifications, code signing | Not started |
+| Patch management (Windows Update API), software deployment (winget, MSI), automation (schedules, alert triggers), notifications (SMTP, Teams, Slack, Discord, webhooks), Remote Desktop via RDP | Done (0.4) |
+| Background jobs on the agent (long commands run detached, one at a time) | Done (0.4) |
+| Browser-based remote screen (no RDP client), remote access from outside the network, code-signing certificate | Not started |
 
 ### Agent data flow (0.2)
 

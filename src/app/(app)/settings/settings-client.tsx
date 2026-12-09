@@ -362,3 +362,203 @@ export function TwoStepCard({ enabled, recoveryCodesLeft, justUsedRecovery }: { 
     </div>
   );
 }
+
+/* ---------- notifications ---------- */
+
+type Channel = { id: string; name: string; kind: string; target: string; minSeverity: string; notifyResolved: boolean; isEnabled: boolean; lastSentAt: string | null; lastError: string | null };
+const KIND_LABEL: Record<string, string> = { EMAIL: "Email", TEAMS: "Microsoft Teams", SLACK: "Slack", DISCORD: "Discord", WEBHOOK: "Other webhook" };
+
+export function NotificationSettings({ smtp, channels }: { smtp: { host: string; port: number; secure: boolean; user?: string; from: string; hasPassword: boolean } | null; channels: Channel[] }) {
+  const router = useRouter();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState("TEAMS");
+  const [showSmtp, setShowSmtp] = useState(!smtp);
+
+  async function call(url: string, method: "POST" | "PATCH" | "DELETE" | "PUT", body: unknown, ok: string) {
+    setBusy(true);
+    setMsg(null);
+    const r = await apiRequest(url, method, body);
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.error }), false;
+    setMsg({ ok: true, text: ok });
+    router.refresh();
+    return true;
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="mb-1 text-sm font-medium">Where alerts go</h3>
+        <p className="mb-3 text-xs text-muted-foreground">
+          New alerts are sent within 30 seconds, with what changed on the PC beforehand. If more than 5 arrive at once (for example, a network outage), you get one summary instead.
+        </p>
+        {channels.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing set up yet.</p>
+        ) : (
+          <ul className="divide-y rounded-md border">
+            {channels.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">
+                    {c.name} <span className="text-xs font-normal text-muted-foreground">{KIND_LABEL[c.kind] ?? c.kind}</span>
+                    {!c.isEnabled && <span className="ml-2 text-xs text-muted-foreground">(off)</span>}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {c.target} · {c.minSeverity === "CRITICAL" ? "Critical only" : "Warning and critical"}
+                    {c.notifyResolved ? " · also when cleared" : ""}
+                    {c.lastSentAt ? ` · last sent ${new Date(c.lastSentAt).toLocaleString("en-AU")}` : ""}
+                  </div>
+                  {c.lastError && <div className="text-xs text-crit">Last problem: {c.lastError}</div>}
+                </div>
+                <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => call(`/api/notifications/${c.id}/test`, "POST", undefined, `Test sent to ${c.name}. Check it arrived.`)}>
+                  Send test
+                </Button>
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => call(`/api/notifications/${c.id}`, "PATCH", { isEnabled: !c.isEnabled }, c.isEnabled ? "Turned off." : "Turned on.")}>
+                  {c.isEnabled ? "Turn off" : "Turn on"}
+                </Button>
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => window.confirm(`Delete ${c.name}?`) && call(`/api/notifications/${c.id}`, "DELETE", undefined, "Deleted.")}>
+                  Delete
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <form
+        className="space-y-3 rounded-md border p-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const f = new FormData(form);
+          const ok = await call(
+            "/api/notifications",
+            "POST",
+            { name: f.get("name"), kind, target: f.get("target"), minSeverity: f.get("minSeverity"), notifyResolved: f.get("notifyResolved") === "on" },
+            "Added. Use Send test to check it works.",
+          );
+          if (ok) form.reset();
+        }}
+      >
+        <h3 className="text-sm font-medium">Add a place to send alerts</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="nc-kind">Type</Label>
+            <Select id="nc-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+              {Object.entries(KIND_LABEL).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="nc-name">Name</Label>
+            <Input id="nc-name" name="name" required maxLength={80} placeholder={kind === "EMAIL" ? "IT team inbox" : "IT alerts channel"} />
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="nc-target">{kind === "EMAIL" ? "Email addresses (separate with commas)" : "Webhook link"}</Label>
+          <Input id="nc-target" name="target" required className={kind === "EMAIL" ? undefined : "font-mono"} placeholder={kind === "EMAIL" ? "it@yourcompany.com" : "https://..."} />
+          <p className="text-xs text-muted-foreground">
+            {kind === "TEAMS"
+              ? "In Teams: open the channel, choose ... > Workflows > \"Post to a channel when a webhook request is received\", and copy the link it gives you."
+              : kind === "SLACK"
+                ? "In Slack: create an app with Incoming Webhooks turned on, add a webhook for the channel, and copy its link."
+                : kind === "DISCORD"
+                  ? "In Discord: Channel settings > Integrations > Webhooks > New webhook > Copy webhook URL."
+                  : kind === "EMAIL"
+                    ? smtp
+                      ? "Sent through the email server below."
+                      : "Set up the email server below first."
+                    : "SentinelOS sends a JSON POST with subject and text."}{" "}
+            {kind !== "EMAIL" && "The link is stored encrypted."}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <label className="flex items-center gap-2">
+            Send
+            <Select name="minSeverity" defaultValue="WARNING" className="h-8 text-xs" aria-label="Which alerts">
+              <option value="WARNING">Warning and critical alerts</option>
+              <option value="CRITICAL">Critical alerts only</option>
+            </Select>
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="notifyResolved" /> Also tell me when alerts clear
+          </label>
+        </div>
+        <Button type="submit" disabled={busy}>
+          Add
+        </Button>
+      </form>
+
+      <div className="rounded-md border p-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-medium">Email server</h3>
+          {smtp && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setShowSmtp(!showSmtp)}>
+              {showSmtp ? "Hide" : "Change"}
+            </Button>
+          )}
+        </div>
+        {smtp && !showSmtp && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {smtp.host}:{smtp.port} {smtp.secure ? "(TLS)" : "(STARTTLS if offered)"} · from {smtp.from}
+            {smtp.user ? ` · signs in as ${smtp.user}` : ""}
+          </p>
+        )}
+        {showSmtp && (
+          <form
+            className="mt-3 grid gap-3 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              void call(
+                "/api/notifications/smtp",
+                "PUT",
+                { host: f.get("host"), port: Number(f.get("port")), secure: f.get("secure") === "on", user: f.get("user") || undefined, password: f.get("password") || undefined, from: f.get("from") },
+                "Email server saved.",
+              ).then((ok) => ok && setShowSmtp(false));
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="smtp-host">Server</Label>
+              <Input id="smtp-host" name="host" required defaultValue={smtp?.host} placeholder="smtp.office365.com" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="smtp-port">Port</Label>
+              <Input id="smtp-port" name="port" type="number" required defaultValue={smtp?.port ?? 587} min={1} max={65535} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="smtp-user">User name (optional)</Label>
+              <Input id="smtp-user" name="user" defaultValue={smtp?.user} autoComplete="off" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="smtp-pass">Password {smtp?.hasPassword ? "(leave blank to keep the saved one)" : "(optional)"}</Label>
+              <Input id="smtp-pass" name="password" type="password" autoComplete="new-password" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="smtp-from">Send from</Label>
+              <Input id="smtp-from" name="from" required defaultValue={smtp?.from} placeholder="SentinelOS <it-alerts@yourcompany.com>" />
+            </div>
+            <label className="flex items-center gap-2 self-end pb-2 text-sm">
+              <input type="checkbox" name="secure" defaultChecked={smtp?.secure ?? false} /> Use TLS from the start (port 465)
+            </label>
+            <div className="sm:col-span-2">
+              <Button type="submit" disabled={busy}>
+                Save email server
+              </Button>
+              <p className="mt-2 text-xs text-muted-foreground">Microsoft 365: smtp.office365.com, port 587, your mailbox and its password (SMTP AUTH must be allowed for the mailbox). Gmail: smtp.gmail.com, port 587, with an app password.</p>
+            </div>
+          </form>
+        )}
+      </div>
+      {msg && (
+        <p role="status" className={msg.ok ? "text-sm text-ok" : "text-sm text-crit"}>
+          {msg.text}
+        </p>
+      )}
+    </div>
+  );
+}

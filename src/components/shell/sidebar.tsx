@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AppWindow, Bell, CircleHelp, LayoutDashboard, MonitorSmartphone, ScrollText, Settings, ShieldCheck, Ticket, Users } from "lucide-react";
+import { AppWindow, Bell, CircleHelp, LayoutDashboard, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck, Ticket, Users, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@/lib/version";
 
-type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean };
+type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; adminOnly?: boolean; roles?: string[] };
 
 const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/devices", label: "Devices", icon: MonitorSmartphone },
   { href: "/alerts", label: "Alerts", icon: Bell },
   { href: "/tickets", label: "Tickets", icon: Ticket },
+  { href: "/updates", label: "Updates", icon: RefreshCw },
   { href: "/software", label: "Software", icon: AppWindow },
+  { href: "/automation", label: "Automation", icon: Workflow, roles: ["ADMIN", "TECHNICIAN"] },
   { href: "/employees", label: "Employees", icon: Users },
   { href: "/audit", label: "Audit Logs", icon: ScrollText, adminOnly: true },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -34,7 +36,7 @@ export function Sidebar({ role }: { role: string }) {
         </div>
       </div>
       <nav className="flex-1 space-y-0.5 overflow-y-auto p-2 scrollbar-thin" aria-label="Main">
-        {NAV.filter((n) => !n.adminOnly || role === "ADMIN").map((item) => {
+        {NAV.filter((n) => (!n.adminOnly || role === "ADMIN") && (!n.roles || n.roles.includes(role))).map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           const Icon = item.icon;
           return (
@@ -62,7 +64,7 @@ export function MobileNav({ role }: { role: string }) {
   const pathname = usePathname();
   return (
     <nav className="flex gap-1 overflow-x-auto border-b bg-surface px-2 py-1.5 scrollbar-thin lg:hidden" aria-label="Main">
-      {NAV.filter((n) => !n.adminOnly || role === "ADMIN").map((item) => {
+      {NAV.filter((n) => (!n.adminOnly || role === "ADMIN") && (!n.roles || n.roles.includes(role))).map((item) => {
         const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
         const Icon = item.icon;
         return (

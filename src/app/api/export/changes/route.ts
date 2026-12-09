@@ -2,22 +2,24 @@ import { handler } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { requirePermission } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
-import { csvResponse, toCsv } from "@/lib/csv";
+import { csvStreamResponse, pagesById } from "@/lib/csv";
 import { describeChange } from "@/lib/changes";
 
-/** Every recorded change across all devices (or one device with ?device=<id>), newest first. */
+const PAGE = 5000;
+
+/** Every recorded change across all devices (or one device with ?device=<id>). */
 export const GET = handler(async (req: Request) => {
   const user = await requirePermission("reports:export");
   const deviceId = new URL(req.url).searchParams.get("device") ?? undefined;
-  const rows = await prisma.deviceChange.findMany({
-    where: deviceId ? { deviceId } : {},
-    orderBy: { detectedAt: "desc" },
-    take: 200_000,
-    include: { device: { select: { hostname: true } } },
-  });
-  await audit({ actor: user, action: "export.changes", success: true, details: { rows: rows.length, deviceId } });
-  return csvResponse(
+  const where = deviceId ? { deviceId } : {};
+  const total = await prisma.deviceChange.count({ where });
+  await audit({ actor: user, action: "export.changes", success: true, details: { rows: total, deviceId } });
+  return csvStreamResponse(
     "changes",
-    toCsv(["Detected", "Device", "Category", "Change", "Item", "Before", "After"], rows.map((r) => [r.detectedAt, r.device.hostname, r.category, describeChange(r), r.subject, r.before, r.after])),
+    ["Detected", "Device", "Category", "Change", "Item", "Before", "After"],
+    pagesById(
+      (after?: string) => prisma.deviceChange.findMany({ where, orderBy: { id: "asc" }, take: PAGE, ...(after ? { cursor: { id: after }, skip: 1 } : {}), include: { device: { select: { hostname: true } } } }),
+      (r) => [r.detectedAt, r.device.hostname, r.category, describeChange(r), r.subject, r.before, r.after],
+    ),
   );
 });

@@ -1,10 +1,14 @@
 {
   "name": "sentinelos-desktop-build",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Build configuration for the SentinelOS desktop app (the app itself lives in ./app)",
   "license": "MIT",
   "author": {
     "name": "Latif Naderi"
+  },
+  "devDependencies": {
+    "pe-library": "^2.0.3",
+    "resedit": "^2.0.3"
   }
 }

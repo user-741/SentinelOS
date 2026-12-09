@@ -1,4 +1,4 @@
-# QA report: SentinelOS 0.3.0
+# QA report: SentinelOS 0.4.0
 
 Date: 9 December 2026. Tested on Linux, using the same code as the Windows build, plus the earlier Windows start-up fixes confirmed from the Windows logs.
 
@@ -6,15 +6,17 @@ Date: 9 December 2026. Tested on Linux, using the same code as the Windows build
 
 | Test | Result |
 |---|---|
-| Unit tests (`npm test`) | 93 passed, including RFC 6238 test vectors for two-step codes |
+| Unit tests (`npm test`) | 133 passed, including RFC 6238 test vectors for two-step codes and safety rules for every approved command |
 | End-to-end agent suite (`tests/e2e/agent-e2e.mjs`) against the running desktop app, including the change timeline | **60 / 60 passed** |
 | End-to-end two-step sign-in suite (`tests/e2e/two-step-e2e.mjs`) | **25 / 25 passed** |
+| End-to-end suite for updates, deployment, automation, notifications and Remote Desktop (`tests/e2e/features-e2e.mjs`), with a real local SMTP server and webhook receiver | **60 / 60 passed** |
+| Upgrade of a 0.3 database to 0.4 (migration, data kept) | Passed |
 | Upgrade of a 0.2 database to 0.3 (two migrations, data kept) | Passed |
 | Upgrade of an existing 0.1 database to 0.2 (migration, account kept) | Passed |
 | "Stopped checking in" alert for a silent device | Raised within the 60-second sweep |
 | Every page and all 12 device tabs, desktop (1440 px) and phone (390 px) | Loaded; no browser console errors except the intentional 404 test |
 | Keyboard: first Tab stop is "Skip to main content", then navigation | Passed |
-| Automated accessibility scan (axe-core, WCAG 2.1 AA) of 27 screens: every page, all 13 device tabs, the Add device dialog, two-step setup, and both sign-in steps | **0 issues** after fixes |
+| Automated accessibility scan (axe-core, WCAG 2.1 AA) of 35 screens: every page, all 13 device tabs, the Add device, automation and Remote Desktop dialogs, two-step setup, and both sign-in steps | **0 issues** after fixes |
 | Tablet widths (768 and 1024 px), every page and device tab | No horizontal overflow |
 | Type check, ESLint, production build | Clean |
 
@@ -50,6 +52,19 @@ With no other load, each page loads in 15 to 310 ms with 1,000 devices. The slow
 2. Alert evaluation made too many queries per check-in. It now does 3 reads and writes only on change, which doubled throughput.
 3. Enrolment was limited to 20 per 15 minutes per IP address, which would block a company enrolling PCs from behind one router. Raised to 300. The 192-bit one-time codes are the real protection.
 
+## New in 0.4.0: what was tested
+
+- **Windows updates:** a check runs as a background job; a scan in PowerShell's output shape (byte-order mark, single item instead of a list) is stored; the Updates page and the PC's Security tab list it; installing needs confirmation, sends the chosen scope and restart setting, removes installed updates from the list, asks the PC for a fresh inventory and queues a new check.
+- **Background jobs:** long commands are flagged as background, only one runs at a time per PC, and the next is handed out once the first reports back; queued commands expire after 24 hours and ones that never report back time out.
+- **Software deployment:** bad winget IDs and bad SHA-256 values are refused; deploying needs confirmation; each PC gets the right command; one PC failing shows the reason on the deployment page while the other succeeds; MSI links containing & reach the PC unchanged.
+- **Automation:** unapproved commands and misuse of "the service that stopped" are refused; a scheduled automation works out its next run; Run now queues it; a stopped Defender service opens an alert and the alert automation queues a restart of exactly that service within 30 seconds; the waiting time stops it running again on the same PC.
+- **Notifications:** test messages arrive by email (real SMTP), Slack and Teams (Adaptive Card); a new alert arrives within a minute including what changed beforehand; a cleared alert is announced where asked; a critical-only channel gets no warnings; webhook secrets are hidden in Settings.
+- **Remote Desktop:** refused on Windows Home (with the Quick Assist suggestion) and while it's off; turning it on needs confirmation; Connect needs a reason, returns a .rdp file for the PC's address, and is recorded in the PC's activity; the change timeline records Remote Desktop being turned on.
+
+**Problems found and fixed this round:** Slack and Discord messages didn't include the alert's title; CSV exports silently stopped at 200,000 rows (software, changes) and 500,000 (audit), so they now stream every row; under load, check-ins failed while waiting to start a database transaction (64 of 2,000 in a 500-PC test), so the three check-in writes no longer share one; the Updates page was 5.4 MB for 2,001 PCs, so it's now paged with search; form labels sat beside drop-downs; the Updates page overflowed at tablet width; two descriptions overstated what a command does.
+
+**Load test rerun (500 PCs, database already holding about 2,500):** 0 failed requests across 3,000 requests, with alert channels and automations switched on. Check-ins ran at 39 to 47 per second (1,000 PCs need about 17). Technician pages took about 10 seconds for the slowest 5% while the 2-core test machine was fully loaded; with no load they take 15 to 700 ms.
+
 ## What changed? (new in 0.3.0)
 
 How it differs: mainstream RMM tools keep activity logs, and some can be set up to detect software installs (Datto RMM's documentation describes doing it with an event-log monitor and a script). SentinelOS does this by default for every PC, with no setup, and puts the changes from the 24 hours before each alert right under the alert, marking at most three as "Likely related" (a change to the exact service or app that's alerting, or the most relevant kind of change within 6 hours). We didn't find this built into the tools we looked at, but we haven't tested every competitor hands-on.
@@ -62,16 +77,17 @@ Limits: software and services are compared once an hour (when the full inventory
 
 - **The PowerShell agent has not run on Windows yet.** A downloaded PowerShell binary couldn't be run in the test environment, so the scripts were reviewed line by line against Windows PowerShell 5.1 instead. That review found and fixed two real bugs before release: the execution policy blocking the enrolment step, and quoting being mangled when creating the scheduled task. The first install on a real PC is the remaining test.
 - **The Windows installer** can't be built in the test environment (Wine crashes) or on GitHub Actions (the account is locked for billing). The app is distributed as a folder until that's resolved.
+- **All 0.4 commands on real Windows.** The Windows Update, winget, MSI, disk clean-up and Remote Desktop scripts, and the agent's background jobs, were checked by tests and by reading them against PowerShell 5.1 behaviour (that review found and fixed two bugs: errors stopping scripts before they could report, and winget's error output being treated as fatal). They haven't run on Windows yet.
+- **winget as SYSTEM.** The agent runs as SYSTEM, where winget isn't on the path; the script finds it in the App Installer folder. Some Windows builds don't allow this, in which case installs fail with a clear message and MSI packages still work.
+- **The installer.** Built and checked for every file, but not yet run on Windows.
 - **Two-step sign-in on Windows with a real phone.** The codes follow RFC 6238 and pass its official test values, and the tests use an independent implementation to generate codes, but nobody has scanned the QR code with a real authenticator app yet.
 
-## Mainstream features not built yet
+## Not built yet
 
-- **Remote desktop (screen sharing).** Needs a standard remote-desktop protocol and gateway; too big to add safely in one release.
-- **Patch management:** approving and installing Windows updates from the console. SentinelOS shows update status and records updates, but doesn't install them yet.
-- **Software deployment:** installing or removing apps on many PCs at once.
-- **Scheduled scripts and automation:** running a check or fix on a schedule, or automatically when an alert fires.
-- **Email or Teams notifications** for alerts.
-- **Signed Windows installer** (blocked by the GitHub billing lock and the lack of a code-signing certificate).
+- **Remote access from outside your network.** Remote Desktop works over your network or VPN. Reaching PCs elsewhere would need a relay server on the internet.
+- **Remote screen in the browser** (without the Remote Desktop app), and support for Windows Home beyond suggesting Quick Assist.
+- **Code signing.** The installer can be signed (set SIGN_PFX), but needs a code-signing certificate, which costs money. Until then Windows SmartScreen shows a warning.
+- **Agents for macOS and Linux.**
 
 ## Design and quality checklist
 

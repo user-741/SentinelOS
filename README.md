@@ -17,7 +17,11 @@ Monitor and support the Windows computers you look after, from one desktop app. 
 | **Alerts** | Raised automatically for sustained high CPU or memory, low disk space, stopped critical services, and PCs that stop checking in. Acknowledge, assign, resolve, or turn into a ticket. Alerts close themselves when the problem clears, and thresholds are adjustable. |
 | **Remote commands** | Run approved PowerShell diagnostics (disk space, network tests, DNS, services, event logs, installed software, uptime) and see the output. Restarting a service or the PC asks for confirmation. Free-form scripts are never accepted. |
 | **Tickets** | A built-in helpdesk with priority, status, assignee, linked device and alerts, notes and history. Resolving a ticket requires a resolution note. |
-| **Software** | Every application across all PCs. See which PCs have an app and which versions, and export to CSV. |
+| **Windows updates** | See which PCs are missing security and other updates, then install them on one PC or many, with an optional restart after a 10-minute warning. Feature upgrades and drivers are never included. |
+| **Software** | Every application across all PCs, with versions and CSV export. Install or remove apps on PCs, groups or every PC from an app library: winget packages (common apps are one click) or MSI files from an https link, checked by SHA-256 before anything runs. |
+| **Automation** | Run an approved command on a schedule (every few hours, daily or on chosen days) or on a PC when an alert opens there: restart a critical service that stopped, free up disk space, install security updates every Sunday. Every run is recorded. |
+| **Notifications** | Alerts by email, Microsoft Teams, Slack, Discord or any webhook, with what changed on the PC beforehand. Bursts of alerts arrive as one summary. |
+| **Remote desktop** | Connect to a PC's screen with Windows' own Remote Desktop over your network or VPN. SentinelOS can turn Remote Desktop on (with Network Level Authentication), opens Remote Desktop Connection for you, and records who connected and why. |
 | **Employees** | Record who uses each PC. |
 | **Audit log** | Every sign-in, change and command, recorded with who did it, when, which device and whether it worked. Exportable to CSV. |
 | **Users and roles** | Administrator, Technician and Viewer roles, enforced on the server for every action. |
@@ -26,7 +30,7 @@ Monitor and support the Windows computers you look after, from one desktop app. 
 
 ## Get started
 
-1. **Install SentinelOS** on the computer you'll manage from. Download `SentinelOS-Setup-x.y.z.exe` from [Releases](https://github.com/user-741/SentinelOS/releases) when one is published, or [build it from source](#building-from-source). It's a normal Windows app, with nothing else to install: it runs its own private database.
+1. **Install SentinelOS** on the computer you'll manage from: run `SentinelOS-Setup-x.y.z.exe` (from [Releases](https://github.com/user-741/SentinelOS/releases), or [build it](#building-from-source)). It installs for your Windows user, with no administrator rights needed, and runs its own private database.
 2. **Create your administrator account** on the first screen.
 3. **Add a computer.** Click **Add device**, then **Create install command**. On the PC you want to monitor, right-click Start, choose **Terminal (Admin)**, paste the command and press Enter. The PC appears within a minute.
    - Can't paste? Use **Download installer file**, copy it over on a USB stick, then right-click it and choose **Run as administrator**.
@@ -61,6 +65,9 @@ It does **not** record the screen, read personal files or collect passwords, and
 | Agent connections | A separate HTTPS port (47320) accepts only the agent's endpoints. Its certificate is generated on your computer, and its SHA-256 fingerprint is built into every install command, so agents only ever talk to your console. |
 | Enrolment | One-time codes (192-bit, single-use or limited-use, expire in 24 to 72 hours). Each PC then gets its own secret, and only a hash of it is stored. |
 | Accounts | Passwords hashed with bcrypt; optional two-step sign-in (time-based codes, each usable once); lockout after 5 failed attempts, counting wrong codes; rate limiting; sessions end after inactivity, and immediately when a user is disabled or their role changes. |
+| Automation and deployment | Automations can only run approved commands, and only administrators can create them. MSI installs are refused unless the downloaded file matches its SHA-256. Removing software is administrator-only. Long commands run one at a time per PC. |
+| Notifications | Webhook links and the email server password are encrypted with the same DPAPI-protected key as two-step secrets, and webhook links must be https. |
+| Remote desktop | Windows' own Remote Desktop with Network Level Authentication; you sign in with an account on the PC. Each connection is recorded with who connected and why. |
 | Commands | Only allowlisted scripts run. Parameters are typed and validated on both the server and the PC, and are never pasted into script text. Disruptive commands need confirmation; destructive ones are administrator-only. |
 | Data at rest | The database password, certificate key and agent credentials are encrypted with Windows DPAPI. Two-step keys are encrypted with AES-256-GCM using a key kept with DPAPI; recovery codes are stored only as hashes. |
 | Exports | CSV cells are protected against spreadsheet formula injection. |
@@ -77,7 +84,7 @@ It does **not** record the screen, read personal files or collect passwords, and
 
 ## Building from source
 
-Requirements: Node.js 22, and Windows to build the Windows installer.
+Requirements: Node.js 22. The Windows installer can be built on Windows or Linux (no Wine needed).
 
 ```powershell
 npm ci
@@ -86,7 +93,9 @@ npm test                     # unit tests
 npm run desktop:build:win    # installer in desktop\dist
 ```
 
-Development with a separate PostgreSQL: copy `.env.example` to `.env`, then `npm run db:migrate`, `npm run db:seed` and `npm run dev`.
+To sign the app and installer, set `SIGN_PFX` (a .pfx code-signing certificate) and `SIGN_PASSWORD` before building. Unsigned installers work, but Windows SmartScreen warns about them.
+
+Development with a separate PostgreSQL: copy `.env.example` to `.env` (set `SENTINEL_DATA_KEY`), then `npm run db:migrate`, `npm run db:seed` and `npm run dev`.
 
 The GitHub Actions workflow builds the installer on Windows, launches it to check it starts, and publishes it as a release when a version tag (`v*`) is pushed.
 
@@ -97,9 +106,10 @@ SentinelOS also runs as a normal web server (see `Dockerfile` and `docker-compos
 ## Tests
 
 ```powershell
-npm test                                   # 93 unit tests
+npm test                                   # 133 unit tests
 node tests/e2e/agent-e2e.mjs               # 60 end-to-end checks against a running app
 node tests/e2e/two-step-e2e.mjs            # 25 end-to-end checks of two-step sign-in
+node tests/e2e/features-e2e.mjs            # 60 end-to-end checks of updates, deployment, automation, notifications and remote desktop
 ```
 
 The end-to-end suite acts exactly like a real agent. It checks enrolment, code reuse, certificate pinning, check-ins with PowerShell-shaped data, compliance, the change timeline, alerts opening and closing, remote commands, tickets, CSV exports, and device removal. See [docs/QA-REPORT.md](docs/QA-REPORT.md) for the latest results, including the 1,000-agent load test.

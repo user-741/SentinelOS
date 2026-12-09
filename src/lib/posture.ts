@@ -7,6 +7,7 @@ export type PostureReport = {
   firewall?: { domain?: boolean | null; private?: boolean | null; public?: boolean | null };
   bitlocker?: { protection?: "On" | "Off" | "Unknown" };
   updates?: { lastInstalledAt?: string | Date | null; lastInstalledKb?: string | null; rebootRequired?: boolean | null };
+  remoteDesktop?: { enabled?: boolean | null; nla?: boolean | null; port?: number | null };
 };
 
 export type CheckResult = { key: string; label: string; ok: boolean | null; detail: string; fix: string };

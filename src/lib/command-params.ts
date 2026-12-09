@@ -24,7 +24,7 @@ export function validateParams(spec: ParamSpec[], input: Record<string, unknown>
       values[p.name] = v;
     } else {
       const v = String(raw).trim();
-      if (v.length > 253 || !new RegExp(p.pattern).test(v)) return { ok: false, error: `${p.description || p.name} contains characters that are not allowed` };
+      if (v.length > 2048 || !new RegExp(p.pattern).test(v)) return { ok: false, error: `${p.description || p.name} contains characters that are not allowed` };
       values[p.name] = v;
     }
   }

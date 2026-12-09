@@ -141,7 +141,7 @@ export const COMMAND_TEMPLATES: TemplateSeed[] = [
   {
     key: "restart-service",
     name: "Restart a Windows service",
-    description: "Restarts one service. The agent additionally restricts this to its configured service allowlist.",
+    description: "Restarts one Windows service by its service name (for example Spooler), then shows its status.",
     script: "param([Parameter(Mandatory)][string]$ServiceName)\nRestart-Service -Name $ServiceName -ErrorAction Stop\nGet-Service -Name $ServiceName | Select-Object Name,@{n='Status';e={$_.Status.ToString()}} | ConvertTo-Json",
     parameters: [{ name: "ServiceName", type: "string", pattern: "^[A-Za-z0-9_.-]{1,80}$", required: true, description: "Service name (not display name)" }],
     risk: "DISRUPTIVE",

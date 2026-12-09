@@ -1,6 +1,6 @@
 {
   "name": "sentinelos",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "SentinelOS - enterprise endpoint monitoring and remote IT support platform",
   "scripts": {
@@ -18,7 +18,7 @@
     "desktop:fetch-postgres": "node desktop/scripts/fetch-postgres.mjs",
     "desktop:stage": "node desktop/build.mjs",
     "desktop:dev": "npm run build && node desktop/scripts/fetch-postgres.mjs && node desktop/build.mjs && electron desktop/app",
-    "desktop:build:win": "npm run build && node desktop/scripts/fetch-postgres.mjs win32 x64 && node desktop/build.mjs win32 x64 && electron-builder --projectDir desktop --win --x64 --publish never"
+    "desktop:build:win": "npm run build && node desktop/scripts/fetch-postgres.mjs win32 x64 && node desktop/build.mjs win32 x64 && electron-builder --projectDir desktop --win dir --x64 --publish never && node desktop/make-installer.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -33,6 +33,7 @@
     "dotenv": "^18.0.10",
     "lucide-react": "^1.89.0",
     "next": "^15.5.29",
+    "nodemailer": "^7.0.13",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
@@ -46,10 +47,12 @@
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/smtp-server": "^3.5.13",
     "autoprefixer": "^10.7.1",
     "electron": "^45.6.2",
     "electron-builder": "^26.18.0",
@@ -58,6 +61,7 @@
     "eslint-config-next": "^15.5.29",
     "postcss": "^8.5.34",
     "prisma": "^7.10.1",
+    "smtp-server": "^3.21.9",
     "tailwindcss": "^3.4.19",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",

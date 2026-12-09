@@ -19,6 +19,10 @@ export const POST = handler(async (req: Request) => {
     pendingJobs,
     latestAgentVersion: AGENT_VERSION,
     // Ask for a full inventory every hour (it feeds the change timeline), or immediately if we have none yet.
-    inventoryWanted: !device.postureAt || Date.now() - device.postureAt.getTime() > 3_600_000,
+    inventoryWanted:
+      !body.inventory &&
+      (!device.postureAt ||
+      Date.now() - device.postureAt.getTime() > 3_600_000 ||
+      (!!device.inventoryRequestedAt && device.inventoryRequestedAt > device.postureAt)),
   });
 });

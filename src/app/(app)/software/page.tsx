@@ -6,6 +6,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { Badge, Button, Card, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
+import { SoftwareTabs } from "./tabs";
 
 export const metadata = { title: "Software" };
 
@@ -37,7 +38,7 @@ export default async function SoftwarePage({ searchParams }: { searchParams: Pro
     <div className="mx-auto max-w-[1300px]">
       <PageHeader
         title="Software"
-        description="Every application installed across your devices, from the agents' inventory."
+        description="Every application installed across your devices, and the apps you can install on them."
         actions={
           can(user.role, "reports:export") && total > 0 ? (
             <Button asChild variant="secondary">
@@ -48,6 +49,7 @@ export default async function SoftwarePage({ searchParams }: { searchParams: Pro
           ) : null
         }
       />
+      <SoftwareTabs current="/software" />
       <form className="mb-3">
         <input name="q" defaultValue={q} placeholder="Search applications or publishers, e.g. Chrome" className="h-9 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm placeholder:text-muted-foreground" aria-label="Search software" />
       </form>

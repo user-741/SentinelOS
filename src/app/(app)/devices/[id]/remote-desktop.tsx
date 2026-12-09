@@ -1,0 +1,100 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Loader2, MonitorUp } from "lucide-react";
+import { Button, Input, Label } from "@/components/ui/primitives";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { apiRequest } from "@/lib/client-api";
+import type { RdpState } from "@/lib/rdp";
+
+export function RemoteDesktopButton({ deviceId, hostname, state, canEnable }: { deviceId: string; hostname: string; state: RdpState; canEnable: boolean }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [reason, setReason] = useState("");
+
+  async function turnOn() {
+    setBusy(true);
+    setMsg(null);
+    const r = await apiRequest(`/api/devices/${deviceId}/commands`, "POST", { templateKey: "enable-remote-desktop", parameters: {}, confirm: true });
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    setMsg({ ok: true, text: "Turning it on. This takes about a minute; then you can connect." });
+    router.refresh();
+  }
+
+  async function connect() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/devices/${deviceId}/remote`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason }) });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        return setMsg({ ok: false, text: b.error ?? `Couldn't start (${res.status})` });
+      }
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = (res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1]) ?? `${hostname}.rdp`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      setMsg({ ok: true, text: "Opening Remote Desktop Connection. Sign in with an account on that PC." });
+    } catch {
+      setMsg({ ok: false, text: "Could not reach the server" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); setMsg(null); }}>
+      <DialogTrigger asChild>
+        <Button variant="secondary">
+          <MonitorUp /> Remote desktop
+        </Button>
+      </DialogTrigger>
+      <DialogContent title={`Remote desktop to ${hostname}`} description="Uses Windows' own Remote Desktop, over your network or VPN.">
+        <div className="space-y-4 text-sm">
+          {!state.available ? (
+            <p>{state.reason}</p>
+          ) : !state.enabled ? (
+            <>
+              <p>Remote Desktop is off on this PC. Turning it on allows sign-ins with Network Level Authentication and opens the Remote Desktop firewall rules. You can turn it off again from Commands.</p>
+              {canEnable ? (
+                <Button disabled={busy} onClick={turnOn}>
+                  {busy && <Loader2 className="animate-spin" />}
+                  Turn on Remote Desktop
+                </Button>
+              ) : (
+                <p className="text-muted-foreground">Ask a technician or administrator to turn it on.</p>
+              )}
+            </>
+          ) : !state.address ? (
+            <p>This PC hasn&apos;t reported an IP address yet.</p>
+          ) : (
+            <>
+              <p>
+                Connects to <span className="font-mono">{state.address}{state.port !== 3389 ? `:${state.port}` : ""}</span>. You need to be on the same network or VPN, and to sign in with an account on that PC (for example its local administrator, or your domain account).
+              </p>
+              <div className="space-y-1.5">
+                <Label htmlFor="rdp-reason">Reason (recorded in the audit log)</Label>
+                <Input id="rdp-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Helping Sam with Outlook" maxLength={300} />
+              </div>
+              <Button disabled={busy || reason.trim().length < 3} onClick={connect}>
+                {busy && <Loader2 className="animate-spin" />}
+                Connect
+              </Button>
+            </>
+          )}
+          {msg && (
+            <p role="status" className={msg.ok ? "text-ok" : "text-crit"}>
+              {msg.text}
+            </p>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

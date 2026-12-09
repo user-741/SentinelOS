@@ -2,6 +2,7 @@
  * Base data every SentinelOS database needs: roles, default alert rules and the
  * PowerShell command allowlist. Idempotent. Used by the CLI seed and the desktop app.
  */
+import { MORE_TEMPLATES } from "./command-templates-more";
 import type { PrismaClient } from "../src/generated/prisma/client.ts";
 import { COMMAND_TEMPLATES } from "./command-templates.ts";
 
@@ -23,7 +24,7 @@ export async function seedBase(prisma: PrismaClient) {
   ];
   for (const r of rules) await prisma.alertRule.upsert({ where: { type: r.type }, update: {}, create: r });
 
-  for (const t of COMMAND_TEMPLATES) {
+  for (const t of [...COMMAND_TEMPLATES, ...MORE_TEMPLATES]) {
     await prisma.commandTemplate.upsert({ where: { key: t.key }, update: { ...t, parameters: t.parameters }, create: { ...t, parameters: t.parameters } });
   }
 

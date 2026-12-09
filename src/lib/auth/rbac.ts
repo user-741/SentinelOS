@@ -26,6 +26,13 @@ export const PERMISSIONS = {
   "commands:view": ["ADMIN", "TECHNICIAN"],
   "commands:execute": ["ADMIN", "TECHNICIAN"],
   "commands:destructive": ["ADMIN"],
+  "updates:view": ["ADMIN", "TECHNICIAN", "VIEWER"],
+  "software:deploy": ["ADMIN", "TECHNICIAN"],
+  "packages:manage": ["ADMIN"],
+  "automation:view": ["ADMIN", "TECHNICIAN"],
+  "automation:manage": ["ADMIN"],
+  "notifications:manage": ["ADMIN"],
+  "remote:connect": ["ADMIN", "TECHNICIAN"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

@@ -61,6 +61,8 @@ model User {
   commandExecutions  CommandExecution[]
   assignedAlerts     Alert[]           @relation("AlertAssignee")
   workflows          AutomationWorkflow[]
+  packages           SoftwarePackage[]
+  deployments        Deployment[]
 }
 
 /// Browser sessions. Only a SHA-256 hash of the session token is stored.
@@ -164,6 +166,11 @@ model Device {
   commandExecutions CommandExecution[]
   auditLogs        AuditLog[]
   changes          DeviceChange[]
+  updates          DeviceUpdate[]
+  /// Set when something changed the PC (an install, an update); the next check-in sends a full inventory.
+  inventoryRequestedAt DateTime?
+  /// Last successful Windows Update scan.
+  updatesScannedAt DateTime?
 
   @@index([status])
   @@index([lastSeenAt])
@@ -551,9 +558,13 @@ model CommandExecution {
   completedAt  DateTime?
   workflowRunId String?
   workflowRun  WorkflowRun?    @relation(fields: [workflowRunId], references: [id], onDelete: SetNull)
+  deploymentId String?
+  deployment   Deployment?     @relation(fields: [deploymentId], references: [id], onDelete: SetNull)
 
   @@index([deviceId, createdAt])
   @@index([status])
+  @@index([deploymentId])
+  @@index([workflowRunId])
 }
 
 // ─────────────────────────── Automation (Phase 6) ───────────────────────────
@@ -562,14 +573,37 @@ model AutomationWorkflow {
   id          String   @id @default(cuid())
   name        String
   description String
-  /// Ordered list of { templateKey, parameters }
+  /// Ordered list of { templateKey, parameters }. The console creates one step per workflow.
   steps       Json
   isEnabled   Boolean  @default(true)
+  /// SCHEDULE: runs at set times. ALERT: runs on a device when an alert of `alertType` opens there.
+  trigger     String   @default("SCHEDULE")
+  /// HOURLY | DAILY | WEEKLY
+  scheduleKind String?
+  /// "HH:MM" in the console computer's local time (DAILY, WEEKLY)
+  timeOfDay   String?
+  /// 0 = Sunday ... 6 = Saturday (WEEKLY)
+  weekdays    Int[]    @default([])
+  intervalHours Int?
+  nextRunAt   DateTime?
+  lastRunAt   DateTime?
+  alertType   AlertType?
+  /// Don't run again on the same device within this many minutes (ALERT trigger).
+  cooldownMinutes Int  @default(60)
+  /// Alerts detected after this time have been considered (ALERT trigger).
+  alertCursor DateTime?
+  /// ALL | GROUP | TAG | DEVICES
+  targetKind  String   @default("ALL")
+  targetGroupId String?
+  targetTag   String?
+  targetDeviceIds String[] @default([])
   createdById String
   createdBy   User     @relation(fields: [createdById], references: [id])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   runs        WorkflowRun[]
+
+  @@index([isEnabled, nextRunAt])
 }
 
 model WorkflowRun {
@@ -577,9 +611,98 @@ model WorkflowRun {
   workflowId  String
   workflow    AutomationWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
   status      ExecutionStatus @default(QUEUED)
+  /// SCHEDULE | ALERT | MANUAL
+  trigger     String   @default("SCHEDULE")
+  alertId     String?
+  deviceCount Int      @default(0)
+  note        String?
   startedAt   DateTime @default(now())
   completedAt DateTime?
   executions  CommandExecution[]
+
+  @@index([workflowId, startedAt])
+}
+
+// ─────────────────────────── Patching and software deployment ───────────────────────────
+
+/// An update Windows Update says is available (not installed) on a device, from the last scan.
+model DeviceUpdate {
+  id             String   @id @default(cuid())
+  deviceId       String
+  device         Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  updateId       String
+  kb             String?
+  title          String
+  /// Critical | Important | Moderate | Low | null
+  severity       String?
+  /// Security Updates, Critical Updates, Definition Updates, Updates, Drivers ...
+  category       String?
+  sizeBytes      BigInt?
+  isSecurity     Boolean  @default(false)
+  detectedAt     DateTime @default(now())
+
+  @@unique([deviceId, updateId])
+  @@index([kb])
+}
+
+/// An app technicians can install or remove: a winget package or an MSI file checked by SHA-256.
+model SoftwarePackage {
+  id            String   @id @default(cuid())
+  name          String
+  /// WINGET | MSI
+  kind          String
+  wingetId      String?
+  msiUrl        String?
+  msiSha256     String?
+  msiProductCode String?
+  notes         String?
+  createdById   String
+  createdBy     User     @relation(fields: [createdById], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deployments   Deployment[]
+}
+
+model Deployment {
+  id          String   @id @default(cuid())
+  packageId   String
+  package     SoftwarePackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  /// INSTALL | UNINSTALL
+  action      String
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  executions  CommandExecution[]
+
+  @@index([createdAt])
+}
+
+// ─────────────────────────── Notifications ───────────────────────────
+
+/// Where alert notifications go: an email list or a chat webhook (Teams, Slack, Discord, other).
+model NotificationChannel {
+  id             String        @id @default(cuid())
+  name           String
+  /// EMAIL | TEAMS | SLACK | DISCORD | WEBHOOK
+  kind           String
+  /// Email addresses (comma separated) or the webhook URL, encrypted with SENTINEL_DATA_KEY.
+  target         String
+  minSeverity    AlertSeverity @default(WARNING)
+  notifyResolved Boolean       @default(false)
+  isEnabled      Boolean       @default(true)
+  /// Alerts changed after this time have been considered.
+  cursor         DateTime      @default(now())
+  lastSentAt     DateTime?
+  lastError      String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+/// Small key/value settings (for example the SMTP server). Secrets inside are encrypted.
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
 }
 
 // ─────────────────────────── Audit (Phase 1) ───────────────────────────
