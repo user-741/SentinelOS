@@ -23,6 +23,17 @@ Next.js 15 (App Router) · TypeScript · Progressive Web App (manifest + service
 
 ## Quick start
 
+**Windows, one step:** install [Node.js LTS](https://nodejs.org) and [Docker Desktop](https://www.docker.com/products/docker-desktop) (or a local PostgreSQL 16), then in the project folder run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1   # first time only
+powershell -ExecutionPolicy Bypass -File .\start.ps1   # every time after
+```
+
+`setup.ps1` installs dependencies, creates `.env`, starts the database, applies migrations and seeds the admin account and demo data. `start.ps1` starts the database, the demo simulator and the console, then opens it in your browser.
+
+### Manual setup
+
 **Requirements:** Node.js 20.19 or newer (22 LTS recommended), and either Docker Desktop or a local PostgreSQL 16.
 
 ```powershell
