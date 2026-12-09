@@ -1,0 +1,150 @@
+import Link from "next/link";
+import { ArrowDown, ArrowUp, MonitorSmartphone } from "lucide-react";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth/session";
+import { can } from "@/lib/auth/rbac";
+import { getScope } from "@/lib/scope";
+import { deviceListParams, inventoryFacets, listDevices, type DeviceListParams } from "@/lib/queries/devices";
+import { formatPercent, relativeTime } from "@/lib/format";
+import { Badge, Button, Card, EmptyState, Meter, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
+import { FreshnessTag, HealthScore, SimulatedBadge, StatusBadge } from "@/components/status";
+import { DeviceFilters } from "./device-filters";
+import { GroupManager } from "./group-manager";
+
+export const metadata = { title: "Devices" };
+
+type SP = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function DevicesPage({ searchParams }: { searchParams: SP }) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const raw = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+  const parsed = deviceListParams.safeParse(raw);
+  const params = parsed.success ? parsed.data : deviceListParams.parse({});
+  const scope = await getScope();
+  const [{ rows, total, page, pages }, facets] = await Promise.all([listDevices(scope, params), inventoryFacets(scope)]);
+
+  const href = (patch: Partial<DeviceListParams>) => {
+    const next = { ...params, ...patch };
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(next)) {
+      if (v === "" || v === undefined) continue;
+      if ((k === "status" && v === "ALL") || (k === "page" && v === 1) || (k === "sort" && v === "hostname") || (k === "dir" && v === "asc")) continue;
+      qs.set(k, String(v));
+    }
+    const s = qs.toString();
+    return s ? `/devices?${s}` : "/devices";
+  };
+
+  const SortHead = ({ field, children, className }: { field: DeviceListParams["sort"]; children: React.ReactNode; className?: string }) => {
+    const active = params.sort === field;
+    const dir = active && params.dir === "asc" ? "desc" : "asc";
+    return (
+      <Th className={className} aria-sort={active ? (params.dir === "asc" ? "ascending" : "descending") : undefined}>
+        <Link href={href({ sort: field, dir, page: 1 })} className="inline-flex items-center gap-1 hover:text-foreground">
+          {children}
+          {active && (params.dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+        </Link>
+      </Th>
+    );
+  };
+
+  return (
+    <div className="mx-auto max-w-[1500px]">
+      <PageHeader
+        title="Devices"
+        description={`${total} device${total === 1 ? "" : "s"} ${params.q || params.status !== "ALL" || params.os || params.group || params.tag ? "match your filters" : "enrolled"}`}
+        actions={can(user.role, "groups:manage") ? <GroupManager groups={facets.groups} /> : null}
+      />
+      <DeviceFilters params={params} facets={facets} />
+
+      <Card className="mt-3">
+        {rows.length === 0 ? (
+          <EmptyState icon={<MonitorSmartphone />} title={total === 0 && !params.q ? "No devices to show" : "No devices match these filters"}>
+            {scope === "production" ? "Real devices appear after the Windows agent enrols them (Phase 2)." : "Try clearing the filters."}
+          </EmptyState>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <SortHead field="hostname">Hostname</SortHead>
+                <SortHead field="status">Status</SortHead>
+                <SortHead field="health">Health</SortHead>
+                <Th>Owner</Th>
+                <Th>Operating system</Th>
+                <Th>IP address</Th>
+                <SortHead field="cpu">CPU</SortHead>
+                <SortHead field="memory">RAM</SortHead>
+                <SortHead field="disk">Disk</SortHead>
+                <SortHead field="lastSeen">Last check-in</SortHead>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="hover:bg-accent/40">
+                  <Td>
+                    <Link href={`/devices/${r.id}`} className="font-medium hover:text-primary">
+                      {r.hostname}
+                    </Link>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                      {r.isSimulated && <SimulatedBadge />}
+                      {r.groupName && <Badge>{r.groupName}</Badge>}
+                      {r.tags.slice(0, 2).map((t) => (
+                        <Badge key={t} tone="info">
+                          {t}
+                        </Badge>
+                      ))}
+                    </div>
+                  </Td>
+                  <Td>
+                    <StatusBadge status={r.status} />
+                  </Td>
+                  <Td>
+                    <HealthScore score={r.health} />
+                  </Td>
+                  <Td className="text-muted-foreground">{r.ownerName ?? "Unassigned"}</Td>
+                  <Td>
+                    <div>{r.osName}</div>
+                    <div className="text-xs text-muted-foreground">{r.osVersion}</div>
+                  </Td>
+                  <Td className="font-mono text-xs">{r.ipAddress ?? "—"}</Td>
+                  {(["cpu", "memory", "disk"] as const).map((k) => (
+                    <Td key={k}>
+                      <div className="flex items-center gap-2">
+                        <Meter value={r.status === "OFFLINE" ? null : r[k]} className="w-12" />
+                        <span className="tabular w-9 text-xs">{r.status === "OFFLINE" ? "—" : formatPercent(r[k])}</span>
+                      </div>
+                    </Td>
+                  ))}
+                  <Td>
+                    <div className="text-xs">{relativeTime(r.lastSeenAt)}</div>
+                    <FreshnessTag freshness={r.freshness} />
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        {pages > 1 && (
+          <div className="flex items-center justify-between border-t px-4 py-3 text-xs text-muted-foreground">
+            <span>
+              Page {page} of {pages}
+            </span>
+            <div className="flex gap-2">
+              <Button asChild variant="secondary" size="sm" className={page <= 1 ? "pointer-events-none opacity-50" : ""}>
+                <Link href={href({ page: page - 1 })} aria-disabled={page <= 1}>
+                  Previous
+                </Link>
+              </Button>
+              <Button asChild variant="secondary" size="sm" className={page >= pages ? "pointer-events-none opacity-50" : ""}>
+                <Link href={href({ page: page + 1 })} aria-disabled={page >= pages}>
+                  Next
+                </Link>
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}

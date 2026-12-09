@@ -1,0 +1,24 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+/**
+ * Cheap edge gate: unauthenticated browsers are sent to /login.
+ * The real session check (hash lookup, expiry, role) happens server-side on every request.
+ */
+const PUBLIC = ["/login", "/api/auth/login", "/api/health", "/manifest.webmanifest", "/sw.js", "/offline.html", "/icons"];
+
+export function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next();
+  if (!req.cookies.get("sentinel_session")) {
+    if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+    const url = req.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg).*)"],
+};

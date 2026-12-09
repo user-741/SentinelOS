@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+.env
+*.log
+src/generated
+coverage
+agent/**/bin
+agent/**/obj
+__pycache__
+*.tsbuildinfo
+next-env.d.ts

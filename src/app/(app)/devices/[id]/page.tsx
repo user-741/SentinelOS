@@ -1,0 +1,587 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { ChevronLeft, MonitorUp, TerminalSquare } from "lucide-react";
+import { prisma } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth/session";
+import { can } from "@/lib/auth/rbac";
+import { getScope } from "@/lib/scope";
+import { deviceHistory, getDevice, RANGES, type RangeKey } from "@/lib/queries/device-detail";
+import { formatBytes, formatDateTime, formatPercent, relativeTime } from "@/lib/format";
+import { idSchema } from "@/lib/validation";
+import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, Table, Td, Th } from "@/components/ui/primitives";
+import { FreshnessTag, HealthScore, SimulatedBadge, StatusBadge } from "@/components/status";
+import { NetworkChart, UtilisationChart } from "@/components/charts";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { DeviceManagePanel } from "./manage-panel";
+import { cn } from "@/lib/utils";
+
+const TABS = [
+  ["overview", "Overview"],
+  ["hardware", "Hardware"],
+  ["performance", "Performance"],
+  ["processes", "Processes"],
+  ["applications", "Applications"],
+  ["services", "Services"],
+  ["network", "Network"],
+  ["security", "Security events"],
+  ["support", "Support history"],
+  ["activity", "Activity"],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; range?: string }> };
+
+export async function generateMetadata({ params }: Props) {
+  const id = idSchema.safeParse((await params).id);
+  if (!id.success) return { title: "Device" };
+  const d = await prisma.device.findUnique({ where: { id: id.data }, select: { hostname: true } });
+  return { title: d?.hostname ?? "Device" };
+}
+
+export default async function DevicePage({ params, searchParams }: Props) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const parsedId = idSchema.safeParse((await params).id);
+  if (!parsedId.success) notFound();
+  const id = parsedId.data;
+  const sp = await searchParams;
+  const tab: Tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? "overview") as Tab;
+  const range: RangeKey = sp.range && sp.range in RANGES ? (sp.range as RangeKey) : "24h";
+
+  const data = await getDevice(id);
+  if (!data) notFound();
+  const { device, latest, status, health } = data;
+
+  // Keep production and simulated views separate: a device is only shown in its own scope.
+  const scope = await getScope();
+  const scopeMismatch = device.isSimulated !== (scope === "simulated");
+
+  await prisma.device.update({ where: { id }, data: { lastAccessedAt: new Date() } });
+
+  const [employees, groups] = can(user.role, "devices:update")
+    ? await Promise.all([
+        prisma.employee.findMany({ where: { isActive: true, isSimulated: device.isSimulated }, orderBy: { name: "asc" }, select: { id: true, name: true, department: true } }),
+        prisma.deviceGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+      ])
+    : [[], []];
+
+  const tabHref = (t: Tab, extra = "") => `/devices/${id}?tab=${t}${extra}`;
+
+  return (
+    <div className="mx-auto max-w-[1500px]">
+      <Link href="/devices" className="mb-3 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+        <ChevronLeft className="size-3.5" /> All devices
+      </Link>
+
+      {scopeMismatch && (
+        <div className="mb-4 rounded-md border border-warn/30 bg-warn/10 px-4 py-2 text-sm text-warn">
+          This is a {device.isSimulated ? "simulated" : "production"} device, but you are viewing the {scope} environment.
+        </div>
+      )}
+
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight">{device.hostname}</h1>
+            <StatusBadge status={status} />
+            {device.isSimulated && <SimulatedBadge />}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            <span>
+              {device.osName} {device.osVersion}
+            </span>
+            <span className="font-mono text-xs">{device.ipAddress ?? "no IP"}</span>
+            <span>
+              Last check-in {relativeTime(device.lastSeenAt)} <FreshnessTag freshness={data.freshness} />
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span title="Remote PowerShell arrives in Phase 4" className="inline-flex h-9 cursor-not-allowed items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground/60">
+            <TerminalSquare className="size-4" /> Run command <span className="text-[10px]">P4</span>
+          </span>
+          <span title="Remote desktop arrives in Phase 5" className="inline-flex h-9 cursor-not-allowed items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground/60">
+            <MonitorUp className="size-4" /> Remote session <span className="text-[10px]">P5</span>
+          </span>
+        </div>
+      </div>
+
+      <nav className="mb-4 flex gap-1 overflow-x-auto border-b scrollbar-thin" aria-label="Device sections">
+        {TABS.map(([k, label]) => (
+          <Link
+            key={k}
+            href={tabHref(k)}
+            className={cn(
+              "-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors",
+              tab === k ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === "overview" && (
+        <div className="grid gap-3 xl:grid-cols-3">
+          <div className="space-y-3 xl:col-span-2">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Mini label="Health score" value={<HealthScore score={health} />} />
+              <Mini label="CPU" value={status === "OFFLINE" ? "—" : formatPercent(latest?.cpuPercent)} />
+              <Mini label="Memory" value={status === "OFFLINE" ? "—" : formatPercent(latest?.memoryPercent)} />
+              <Mini label="Disk used" value={formatPercent(latest?.diskPercent)} sub={device.freeDiskBytes ? `${formatBytes(device.freeDiskBytes)} free` : undefined} />
+            </div>
+            <Card>
+              <CardHeader>
+                <CardTitle>CPU and memory · last 24 hours</CardTitle>
+                <Link className="text-xs text-primary hover:underline" href={tabHref("performance")}>
+                  More ranges
+                </Link>
+              </CardHeader>
+              <CardContent>
+                <HistoryBlock id={id} range="24h" />
+              </CardContent>
+            </Card>
+          </div>
+          <div className="space-y-3">
+            <Card>
+              <CardHeader>
+                <CardTitle>Summary</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Facts
+                  rows={[
+                    ["Device ID", <span key="id" className="font-mono text-xs">{device.id}</span>],
+                    ["Agent ID", <span key="aid" className="font-mono text-xs">{device.agentDeviceId}</span>],
+                    ["Owner", device.owner ? `${device.owner.name} (${device.owner.department})` : "Unassigned"],
+                    ["Group", device.group?.name ?? "None"],
+                    ["Agent version", device.agentVersion ?? "—"],
+                    ["Enrolled", formatDateTime(device.enrolledAt)],
+                    ["Last check-in", formatDateTime(device.lastSeenAt)],
+                    ["Heartbeat interval", `${device.heartbeatIntervalSec}s`],
+                  ]}
+                />
+              </CardContent>
+            </Card>
+            {can(user.role, "devices:update") && (
+              <DeviceManagePanel
+                device={{ id: device.id, hostname: device.hostname, ownerId: device.ownerId, groupId: device.groupId, tags: device.tags, maintenanceMode: device.maintenanceMode }}
+                employees={employees}
+                groups={groups}
+                canDelete={can(user.role, "devices:delete")}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === "hardware" && (
+        <Card>
+          <CardContent>
+            <Facts
+              rows={[
+                ["Manufacturer", device.manufacturer ?? "—"],
+                ["Model", device.model ?? "—"],
+                ["Serial number", device.serialNumber ?? "—"],
+                ["Processor", device.cpuModel ?? "—"],
+                ["Logical cores", device.cpuCores?.toString() ?? "—"],
+                ["Installed RAM", formatBytes(device.totalRamBytes)],
+                ["System disk capacity", formatBytes(device.totalDiskBytes)],
+                ["System disk free", formatBytes(device.freeDiskBytes)],
+                ["Operating system", `${device.osName} ${device.osVersion}`],
+                ["OS build", device.osBuild ?? "—"],
+                ["MAC address", <span key="mac" className="font-mono text-xs">{device.macAddress ?? "—"}</span>],
+              ]}
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === "performance" && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-1">
+            {(Object.keys(RANGES) as RangeKey[]).map((r) => (
+              <Link key={r} href={tabHref("performance", `&range=${r}`)} className={cn("rounded-md border px-3 py-1 text-xs", r === range ? "border-primary/50 bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}>
+                {r}
+              </Link>
+            ))}
+            <div className="ml-auto">
+              <AutoRefresh generatedAt={new Date().toISOString()} />
+            </div>
+          </div>
+          <PerformanceBlock id={id} range={range} />
+        </div>
+      )}
+
+      {tab === "processes" && <ProcessesTab id={id} />}
+      {tab === "applications" && <ApplicationsTab id={id} />}
+      {tab === "services" && <ServicesTab id={id} />}
+      {tab === "network" && <NetworkTab id={id} />}
+      {tab === "security" && <SecurityTab id={id} />}
+      {tab === "support" && <SupportTab id={id} />}
+      {tab === "activity" && <ActivityTab id={id} />}
+    </div>
+  );
+}
+
+/* ---------- blocks ---------- */
+
+function Mini({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
+  return (
+    <Card className="p-4">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="tabular mt-1 text-xl font-semibold">{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
+    </Card>
+  );
+}
+
+function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[minmax(120px,auto)_1fr] gap-x-4 gap-y-2.5 text-sm">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="min-w-0 break-words">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+async function HistoryBlock({ id, range }: { id: string; range: RangeKey }) {
+  const h = await deviceHistory(id, range);
+  if (!h.length) return <EmptyState title="No metrics recorded in this period" />;
+  return <UtilisationChart data={h} spanHours={RANGES[range]} />;
+}
+
+async function PerformanceBlock({ id, range }: { id: string; range: RangeKey }) {
+  const h = await deviceHistory(id, range);
+  if (!h.length)
+    return (
+      <Card>
+        <EmptyState title="No metrics recorded in this period" />
+      </Card>
+    );
+  return (
+    <div className="grid gap-3 xl:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle>CPU and memory</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <UtilisationChart data={h} spanHours={RANGES[range]} />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>System disk used</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <UtilisationChart data={h} spanHours={RANGES[range]} series={["disk"]} />
+        </CardContent>
+      </Card>
+      <Card className="xl:col-span-2">
+        <CardHeader>
+          <CardTitle>Network throughput</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <NetworkChart data={h} />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+const NO_AGENT = "The agent has not reported this yet.";
+
+async function ProcessesTab({ id }: { id: string }) {
+  const snap = await prisma.processSnapshot.findFirst({ where: { deviceId: id }, orderBy: { collectedAt: "desc" } });
+  const procs = ((snap?.processes as { pid: number; name: string; cpuPercent: number; memoryBytes: number; user?: string }[]) ?? []).sort((a, b) => b.cpuPercent - a.cpuPercent);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Running processes</CardTitle>
+        {snap && <span className="text-xs text-muted-foreground">Snapshot {relativeTime(snap.collectedAt)} · {procs.length} processes</span>}
+      </CardHeader>
+      {!procs.length ? (
+        <EmptyState title="No process snapshot">{NO_AGENT}</EmptyState>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Process</Th>
+              <Th>PID</Th>
+              <Th>User</Th>
+              <Th className="text-right">CPU</Th>
+              <Th className="text-right">Memory</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {procs.map((p) => (
+              <tr key={p.pid}>
+                <Td className="font-medium">{p.name}</Td>
+                <Td className="tabular text-muted-foreground">{p.pid}</Td>
+                <Td className="text-muted-foreground">{p.user ?? "—"}</Td>
+                <Td className="tabular text-right">{p.cpuPercent.toFixed(1)}%</Td>
+                <Td className="tabular text-right">{formatBytes(p.memoryBytes)}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
+  );
+}
+
+async function ApplicationsTab({ id }: { id: string }) {
+  const apps = await prisma.installedApplication.findMany({ where: { deviceId: id }, orderBy: { name: "asc" } });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Installed applications</CardTitle>
+        <span className="text-xs text-muted-foreground">{apps.length} applications</span>
+      </CardHeader>
+      {!apps.length ? (
+        <EmptyState title="No application inventory">{NO_AGENT}</EmptyState>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Name</Th>
+              <Th>Version</Th>
+              <Th>Publisher</Th>
+              <Th>Installed</Th>
+              <Th>Last inventoried</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {apps.map((a) => (
+              <tr key={a.id}>
+                <Td className="font-medium">{a.name}</Td>
+                <Td className="font-mono text-xs">{a.version ?? "—"}</Td>
+                <Td className="text-muted-foreground">{a.publisher ?? "—"}</Td>
+                <Td className="text-muted-foreground">{a.installDate ? a.installDate.toLocaleDateString("en-AU") : "—"}</Td>
+                <Td className="text-muted-foreground">{relativeTime(a.lastSeenAt)}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
+  );
+}
+
+async function ServicesTab({ id }: { id: string }) {
+  const svcs = await prisma.windowsService.findMany({ where: { deviceId: id }, orderBy: [{ isCritical: "desc" }, { displayName: "asc" }] });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Windows services</CardTitle>
+        <span className="text-xs text-muted-foreground">Monitored services only</span>
+      </CardHeader>
+      {!svcs.length ? (
+        <EmptyState title="No service data">{NO_AGENT}</EmptyState>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Service</Th>
+              <Th>Name</Th>
+              <Th>State</Th>
+              <Th>Start type</Th>
+              <Th>Updated</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {svcs.map((s) => (
+              <tr key={s.id}>
+                <Td className="font-medium">
+                  {s.displayName} {s.isCritical && <Badge className="ml-1">critical</Badge>}
+                </Td>
+                <Td className="font-mono text-xs text-muted-foreground">{s.name}</Td>
+                <Td>
+                  <Badge tone={s.state === "RUNNING" ? "ok" : s.state === "STOPPED" ? (s.isCritical && s.startType === "Automatic" ? "crit" : "neutral") : "warn"}>
+                    {s.state.toLowerCase().replace("_", " ")}
+                  </Badge>
+                </Td>
+                <Td className="text-muted-foreground">{s.startType}</Td>
+                <Td className="text-muted-foreground">{relativeTime(s.updatedAt)}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
+  );
+}
+
+async function NetworkTab({ id }: { id: string }) {
+  const nics = await prisma.networkInterface.findMany({ where: { deviceId: id }, orderBy: { name: "asc" } });
+  return (
+    <div className="grid gap-3 lg:grid-cols-2">
+      {!nics.length && (
+        <Card className="lg:col-span-2">
+          <EmptyState title="No network interfaces reported">{NO_AGENT}</EmptyState>
+        </Card>
+      )}
+      {nics.map((n) => (
+        <Card key={n.id}>
+          <CardHeader>
+            <CardTitle>{n.name}</CardTitle>
+            <Badge tone={n.isUp ? "ok" : "neutral"}>{n.isUp ? "up" : "down"}</Badge>
+          </CardHeader>
+          <CardContent>
+            <Facts
+              rows={[
+                ["MAC", <span key="m" className="font-mono text-xs">{n.macAddress ?? "—"}</span>],
+                ["IPv4", <span key="4" className="font-mono text-xs">{n.ipv4.join(", ") || "—"}</span>],
+                ["IPv6", <span key="6" className="break-all font-mono text-xs">{n.ipv6.join(", ") || "—"}</span>],
+                ["Gateway", <span key="g" className="font-mono text-xs">{n.gateway ?? "—"}</span>],
+                ["DNS servers", <span key="d" className="font-mono text-xs">{n.dnsServers.join(", ") || "—"}</span>],
+                ["Link speed", n.speedMbps ? `${n.speedMbps} Mbps` : "—"],
+              ]}
+            />
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+async function SecurityTab({ id }: { id: string }) {
+  const events = await prisma.securityEvent.findMany({ where: { deviceId: id }, orderBy: { occurredAt: "desc" }, take: 100 });
+  const tone = { INFO: "neutral", WARNING: "warn", ERROR: "crit", CRITICAL: "crit" } as const;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Security events</CardTitle>
+        <span className="text-xs text-muted-foreground">Latest 100</span>
+      </CardHeader>
+      {!events.length ? (
+        <EmptyState title="No security events">{NO_AGENT}</EmptyState>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Time</Th>
+              <Th>Level</Th>
+              <Th>Source</Th>
+              <Th>Event ID</Th>
+              <Th>Message</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.map((e) => (
+              <tr key={e.id}>
+                <Td className="text-muted-foreground">{formatDateTime(e.occurredAt)}</Td>
+                <Td>
+                  <Badge tone={tone[e.level]}>{e.level.toLowerCase()}</Badge>
+                </Td>
+                <Td>{e.source}</Td>
+                <Td className="tabular">{e.eventId ?? "—"}</Td>
+                <Td className="max-w-[480px] truncate whitespace-normal text-muted-foreground">{e.message}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
+  );
+}
+
+async function SupportTab({ id }: { id: string }) {
+  const [alerts, tickets] = await Promise.all([
+    prisma.alert.findMany({ where: { deviceId: id }, orderBy: { detectedAt: "desc" }, take: 50 }),
+    prisma.ticket.findMany({ where: { deviceId: id }, orderBy: { createdAt: "desc" }, take: 50, include: { assignee: { select: { name: true } } } }),
+  ]);
+  return (
+    <div className="grid gap-3 xl:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle>Tickets</CardTitle>
+        </CardHeader>
+        {!tickets.length ? (
+          <EmptyState title="No tickets linked to this device" />
+        ) : (
+          <div className="divide-y">
+            {tickets.map((t) => (
+              <div key={t.id} className="px-4 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium">
+                    #{t.number} {t.title}
+                  </span>
+                  <Badge tone={t.priority === "CRITICAL" ? "crit" : t.priority === "HIGH" ? "warn" : "neutral"}>{t.priority.toLowerCase()}</Badge>
+                </div>
+                <div className="mt-0.5 text-xs text-muted-foreground">
+                  {t.status.replace("_", " ").toLowerCase()} · {t.assignee?.name ?? "unassigned"} · opened {relativeTime(t.createdAt)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Alert history</CardTitle>
+        </CardHeader>
+        {!alerts.length ? (
+          <EmptyState title="No alerts for this device" />
+        ) : (
+          <div className="divide-y">
+            {alerts.map((a) => (
+              <div key={a.id} className="px-4 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm">{a.title}</span>
+                  <Badge tone={a.severity === "CRITICAL" ? "crit" : a.severity === "WARNING" ? "warn" : "info"}>{a.severity.toLowerCase()}</Badge>
+                </div>
+                <div className="mt-0.5 text-xs text-muted-foreground">
+                  {a.status.toLowerCase()} · detected {formatDateTime(a.detectedAt)}
+                  {a.recommendation ? ` · ${a.recommendation}` : ""}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+async function ActivityTab({ id }: { id: string }) {
+  const logs = await prisma.auditLog.findMany({ where: { deviceId: id }, orderBy: { occurredAt: "desc" }, take: 100 });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Administrative activity on this device</CardTitle>
+      </CardHeader>
+      {!logs.length ? (
+        <EmptyState title="No administrative actions recorded" />
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Time</Th>
+              <Th>Administrator</Th>
+              <Th>Action</Th>
+              <Th>Result</Th>
+              <Th>Details</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {logs.map((l) => (
+              <tr key={String(l.id)}>
+                <Td className="text-muted-foreground">{formatDateTime(l.occurredAt)}</Td>
+                <Td>{l.actorEmail ?? "system"}</Td>
+                <Td className="font-mono text-xs">{l.action}</Td>
+                <Td>
+                  <Badge tone={l.success ? "ok" : "crit"}>{l.success ? "success" : "failed"}</Badge>
+                </Td>
+                <Td className="max-w-[420px] truncate font-mono text-[11px] text-muted-foreground">{l.details ? JSON.stringify(l.details) : "—"}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
+  );
+}
