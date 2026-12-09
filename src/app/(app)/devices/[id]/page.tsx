@@ -8,7 +8,7 @@ import { postureChecks, type PostureReport } from "@/lib/posture";
 import { CommandConsole } from "./command-console";
 import { AlertActions } from "@/components/alert-actions";
 import { deviceHistory, getDevice, RANGES, type RangeKey } from "@/lib/queries/device-detail";
-import { formatBytes, formatDateTime, formatPercent, relativeTime } from "@/lib/format";
+import { formatBytes, formatDateTime, formatPercent, relativeTime, enumLabel } from "@/lib/format";
 import { idSchema } from "@/lib/validation";
 import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, Table, Td, Th } from "@/components/ui/primitives";
 import { FreshnessTag, HealthScore, StatusBadge } from "@/components/status";
@@ -117,8 +117,8 @@ export default async function DevicePage({ params, searchParams }: Props) {
           <div className="space-y-3 xl:col-span-2">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Mini label="Health score" value={<HealthScore score={health} />} />
-              <Mini label="CPU" value={status === "OFFLINE" ? "—" : formatPercent(latest?.cpuPercent)} />
-              <Mini label="Memory" value={status === "OFFLINE" ? "—" : formatPercent(latest?.memoryPercent)} />
+              <Mini label="CPU" value={status === "OFFLINE" ? "-" : formatPercent(latest?.cpuPercent)} />
+              <Mini label="Memory" value={status === "OFFLINE" ? "-" : formatPercent(latest?.memoryPercent)} />
               <Mini label="Disk used" value={formatPercent(latest?.diskPercent)} sub={device.freeDiskBytes ? `${formatBytes(device.freeDiskBytes)} free` : undefined} />
             </div>
             <Card>
@@ -145,7 +145,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
                     ["Agent ID", <span key="aid" className="font-mono text-xs">{device.agentDeviceId}</span>],
                     ["Owner", device.owner ? `${device.owner.name} (${device.owner.department})` : "Unassigned"],
                     ["Group", device.group?.name ?? "None"],
-                    ["Agent version", device.agentVersion ?? "—"],
+                    ["Agent version", device.agentVersion ?? "-"],
                     ["Enrolled", formatDateTime(device.enrolledAt)],
                     ["Last check-in", formatDateTime(device.lastSeenAt)],
                     ["Heartbeat interval", `${device.heartbeatIntervalSec}s`],
@@ -170,17 +170,17 @@ export default async function DevicePage({ params, searchParams }: Props) {
           <CardContent>
             <Facts
               rows={[
-                ["Manufacturer", device.manufacturer ?? "—"],
-                ["Model", device.model ?? "—"],
-                ["Serial number", device.serialNumber ?? "—"],
-                ["Processor", device.cpuModel ?? "—"],
-                ["Logical cores", device.cpuCores?.toString() ?? "—"],
+                ["Manufacturer", device.manufacturer ?? "-"],
+                ["Model", device.model ?? "-"],
+                ["Serial number", device.serialNumber ?? "-"],
+                ["Processor", device.cpuModel ?? "-"],
+                ["Logical cores", device.cpuCores?.toString() ?? "-"],
                 ["Installed RAM", formatBytes(device.totalRamBytes)],
                 ["System disk capacity", formatBytes(device.totalDiskBytes)],
                 ["System disk free", formatBytes(device.freeDiskBytes)],
                 ["Operating system", `${device.osName} ${device.osVersion}`],
-                ["OS build", device.osBuild ?? "—"],
-                ["MAC address", <span key="mac" className="font-mono text-xs">{device.macAddress ?? "—"}</span>],
+                ["OS build", device.osBuild ?? "-"],
+                ["MAC address", <span key="mac" className="font-mono text-xs">{device.macAddress ?? "-"}</span>],
               ]}
             />
           </CardContent>
@@ -321,7 +321,7 @@ async function ProcessesTab({ id }: { id: string }) {
               <tr key={p.pid}>
                 <Td className="font-medium">{p.name}</Td>
                 <Td className="tabular text-muted-foreground">{p.pid}</Td>
-                <Td className="text-muted-foreground">{p.user ?? "—"}</Td>
+                <Td className="text-muted-foreground">{p.user ?? "-"}</Td>
                 <Td className="tabular text-right">{p.cpuPercent.toFixed(1)}%</Td>
                 <Td className="tabular text-right">{formatBytes(p.memoryBytes)}</Td>
               </tr>
@@ -358,9 +358,9 @@ async function ApplicationsTab({ id }: { id: string }) {
             {apps.map((a) => (
               <tr key={a.id}>
                 <Td className="font-medium">{a.name}</Td>
-                <Td className="font-mono text-xs">{a.version ?? "—"}</Td>
-                <Td className="text-muted-foreground">{a.publisher ?? "—"}</Td>
-                <Td className="text-muted-foreground">{a.installDate ? a.installDate.toLocaleDateString("en-AU") : "—"}</Td>
+                <Td className="font-mono text-xs">{a.version ?? "-"}</Td>
+                <Td className="text-muted-foreground">{a.publisher ?? "-"}</Td>
+                <Td className="text-muted-foreground">{a.installDate ? a.installDate.toLocaleDateString("en-AU") : "-"}</Td>
                 <Td className="text-muted-foreground">{relativeTime(a.lastSeenAt)}</Td>
               </tr>
             ))}
@@ -401,7 +401,7 @@ async function ServicesTab({ id }: { id: string }) {
                 <Td className="font-mono text-xs text-muted-foreground">{s.name}</Td>
                 <Td>
                   <Badge tone={s.state === "RUNNING" ? "ok" : s.state === "STOPPED" ? (s.isCritical && s.startType === "Automatic" ? "crit" : "neutral") : "warn"}>
-                    {s.state.toLowerCase().replace("_", " ")}
+                    {enumLabel(s.state)}
                   </Badge>
                 </Td>
                 <Td className="text-muted-foreground">{s.startType}</Td>
@@ -433,12 +433,12 @@ async function NetworkTab({ id }: { id: string }) {
           <CardContent>
             <Facts
               rows={[
-                ["MAC", <span key="m" className="font-mono text-xs">{n.macAddress ?? "—"}</span>],
-                ["IPv4", <span key="4" className="font-mono text-xs">{n.ipv4.join(", ") || "—"}</span>],
-                ["IPv6", <span key="6" className="break-all font-mono text-xs">{n.ipv6.join(", ") || "—"}</span>],
-                ["Gateway", <span key="g" className="font-mono text-xs">{n.gateway ?? "—"}</span>],
-                ["DNS servers", <span key="d" className="font-mono text-xs">{n.dnsServers.join(", ") || "—"}</span>],
-                ["Link speed", n.speedMbps ? `${n.speedMbps} Mbps` : "—"],
+                ["MAC", <span key="m" className="font-mono text-xs">{n.macAddress ?? "-"}</span>],
+                ["IPv4", <span key="4" className="font-mono text-xs">{n.ipv4.join(", ") || "-"}</span>],
+                ["IPv6", <span key="6" className="break-all font-mono text-xs">{n.ipv6.join(", ") || "-"}</span>],
+                ["Gateway", <span key="g" className="font-mono text-xs">{n.gateway ?? "-"}</span>],
+                ["DNS servers", <span key="d" className="font-mono text-xs">{n.dnsServers.join(", ") || "-"}</span>],
+                ["Link speed", n.speedMbps ? `${n.speedMbps} Mbps` : "-"],
               ]}
             />
           </CardContent>
@@ -475,10 +475,10 @@ async function SecurityTab({ id }: { id: string }) {
               <tr key={e.id}>
                 <Td className="text-muted-foreground">{formatDateTime(e.occurredAt)}</Td>
                 <Td>
-                  <Badge tone={tone[e.level]}>{e.level.toLowerCase()}</Badge>
+                  <Badge tone={tone[e.level]}>{enumLabel(e.level)}</Badge>
                 </Td>
                 <Td>{e.source}</Td>
-                <Td className="tabular">{e.eventId ?? "—"}</Td>
+                <Td className="tabular">{e.eventId ?? "-"}</Td>
                 <Td className="max-w-[480px] truncate whitespace-normal text-muted-foreground">{e.message}</Td>
               </tr>
             ))}
@@ -540,11 +540,11 @@ async function AlertsTab({ id, canManage }: { id: string; canManage: boolean }) 
             <div key={a.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <Badge tone={a.severity === "CRITICAL" ? "crit" : a.severity === "WARNING" ? "warn" : "info"}>{a.severity.toLowerCase()}</Badge>
+                  <Badge tone={a.severity === "CRITICAL" ? "crit" : a.severity === "WARNING" ? "warn" : "info"}>{enumLabel(a.severity)}</Badge>
                   <span className="text-sm font-medium">{a.title}</span>
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">
-                  {a.status.toLowerCase()} · detected {formatDateTime(a.detectedAt)}
+                  {enumLabel(a.status)} · detected {formatDateTime(a.detectedAt)}
                   {a.resolvedAt ? ` · resolved ${formatDateTime(a.resolvedAt)}` : ""}
                   {a.assignee ? ` · assigned to ${a.assignee.name}` : ""}
                 </div>
@@ -588,7 +588,7 @@ async function ActivityTab({ id }: { id: string }) {
                 <Td>
                   <Badge tone={l.success ? "ok" : "crit"}>{l.success ? "success" : "failed"}</Badge>
                 </Td>
-                <Td className="max-w-[420px] truncate font-mono text-[11px] text-muted-foreground">{l.details ? JSON.stringify(l.details) : "—"}</Td>
+                <Td className="max-w-[420px] truncate font-mono text-[11px] text-muted-foreground">{l.details ? JSON.stringify(l.details) : "-"}</Td>
               </tr>
             ))}
           </tbody>

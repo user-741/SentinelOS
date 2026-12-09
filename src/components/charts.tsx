@@ -69,7 +69,7 @@ export function UtilisationChart({
         <Tooltip
           {...TOOLTIP}
           labelFormatter={(v) => new Date(v as string).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short" })}
-          formatter={(v, name) => [v === null || v === undefined ? "—" : `${Number(v).toFixed(1)}%`, name]}
+          formatter={(v, name) => [v === null || v === undefined ? "-" : `${Number(v).toFixed(1)}%`, name]}
         />
         <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
         {series.map((s) => (

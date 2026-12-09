@@ -4,7 +4,7 @@ import { Bell } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
-import { formatDateTime, relativeTime } from "@/lib/format";
+import { formatDateTime, relativeTime, enumLabel } from "@/lib/format";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { AlertActions } from "@/components/alert-actions";
 import type { Prisma } from "@/generated/prisma/client";
@@ -58,7 +58,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
           <>
             {count("CRITICAL")} critical and {count("WARNING")} warning alerts need attention. Alerts close on their own when the problem clears.{" "}
             {can(user.role, "alerts:configure") && (
-              <Link href="/settings#alert-rules" className="text-primary hover:underline">
+              <Link href="/settings#alert-rules" className="text-primary underline underline-offset-2">
                 Change alert thresholds
               </Link>
             )}
@@ -94,7 +94,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{a.title}</span>
-                    <Badge tone={a.status === "RESOLVED" ? "ok" : a.status === "ACKNOWLEDGED" ? "info" : "neutral"}>{a.status.toLowerCase()}</Badge>
+                    <Badge tone={a.status === "RESOLVED" ? "ok" : a.status === "ACKNOWLEDGED" ? "info" : "neutral"}>{enumLabel(a.status)}</Badge>
                     {a.ticket && (
                       <Link href={`/tickets/${a.ticket.id}`}>
                         <Badge tone="info">ticket #{a.ticket.number}</Badge>

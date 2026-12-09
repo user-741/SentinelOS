@@ -39,7 +39,7 @@ export const PATCH = handler(async (req: Request, ctx: { params: Promise<{ id: s
   // Changes become part of the ticket's history.
   const changes = Object.entries(input)
     .filter(([k, v]) => (before as Record<string, unknown>)[k] !== v)
-    .map(([k, v]) => `${k}: ${String((before as Record<string, unknown>)[k] ?? "—")} → ${String(v ?? "—")}`);
+    .map(([k, v]) => `${k}: ${String((before as Record<string, unknown>)[k] ?? "empty")} to ${String(v ?? "empty")}`);
   if (changes.length) await prisma.ticketComment.create({ data: { ticketId: id, authorId: user.id, body: changes.join("\n"), isInternal: true } });
   await audit({ actor: user, action: "ticket.update", targetType: "Ticket", targetId: id, deviceId: ticket.deviceId, success: true, ipAddress: await clientIp(), details: { number: ticket.number, changes } });
   return NextResponse.json({ ticket });

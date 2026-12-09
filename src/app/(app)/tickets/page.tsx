@@ -4,7 +4,7 @@ import { Ticket } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
-import { relativeTime } from "@/lib/format";
+import { relativeTime, enumLabel } from "@/lib/format";
 import { Badge, Card, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
 import { NewTicketButton } from "./ticket-forms";
 import type { Prisma } from "@/generated/prisma/client";
@@ -85,10 +85,10 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
                     </Link>
                   </Td>
                   <Td>
-                    <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority.toLowerCase()}</Badge>
+                    <Badge tone={PRIORITY_TONE[t.priority]}>{enumLabel(t.priority)}</Badge>
                   </Td>
-                  <Td>{t.status.replace("_", " ").toLowerCase()}</Td>
-                  <Td>{t.device ? <Link href={`/devices/${t.device.id}`} className="hover:text-primary">{t.device.hostname}</Link> : <span className="text-muted-foreground">—</span>}</Td>
+                  <Td>{enumLabel(t.status)}</Td>
+                  <Td>{t.device ? <Link href={`/devices/${t.device.id}`} className="hover:text-primary">{t.device.hostname}</Link> : <span className="text-muted-foreground">-</span>}</Td>
                   <Td className={t.assignee ? "" : "text-muted-foreground"}>{t.assignee?.name ?? "Unassigned"}</Td>
                   <Td className="text-muted-foreground">{relativeTime(t.updatedAt)}</Td>
                 </tr>

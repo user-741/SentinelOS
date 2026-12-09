@@ -122,7 +122,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: SP }
                       </Link>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title="Not reported yet">
-                        <ShieldQuestion className="size-4" /> —
+                        <ShieldQuestion className="size-4" /> -
                       </span>
                     )}
                   </Td>
@@ -131,12 +131,12 @@ export default async function DevicesPage({ searchParams }: { searchParams: SP }
                     <div>{r.osName}</div>
                     <div className="text-xs text-muted-foreground">{r.osVersion}</div>
                   </Td>
-                  <Td className="font-mono text-xs">{r.ipAddress ?? "—"}</Td>
+                  <Td className="font-mono text-xs">{r.ipAddress ?? "-"}</Td>
                   {(["cpu", "memory", "disk"] as const).map((k) => (
                     <Td key={k}>
                       <div className="flex items-center gap-2">
                         <Meter value={r.status === "OFFLINE" ? null : r[k]} className="w-12" />
-                        <span className="tabular w-9 text-xs">{r.status === "OFFLINE" ? "—" : formatPercent(r[k])}</span>
+                        <span className="tabular w-9 text-xs">{r.status === "OFFLINE" ? "-" : formatPercent(r[k])}</span>
                       </div>
                     </Td>
                   ))}
@@ -155,16 +155,20 @@ export default async function DevicesPage({ searchParams }: { searchParams: SP }
               Page {page} of {pages}
             </span>
             <div className="flex gap-2">
-              <Button asChild variant="secondary" size="sm" className={page <= 1 ? "pointer-events-none opacity-50" : ""}>
-                <Link href={href({ page: page - 1 })} aria-disabled={page <= 1}>
-                  Previous
-                </Link>
-              </Button>
-              <Button asChild variant="secondary" size="sm" className={page >= pages ? "pointer-events-none opacity-50" : ""}>
-                <Link href={href({ page: page + 1 })} aria-disabled={page >= pages}>
-                  Next
-                </Link>
-              </Button>
+              {page <= 1 ? (
+                <Button variant="secondary" size="sm" disabled>Previous</Button>
+              ) : (
+                <Button asChild variant="secondary" size="sm">
+                  <Link href={href({ page: page - 1 })}>Previous</Link>
+                </Button>
+              )}
+              {page >= pages ? (
+                <Button variant="secondary" size="sm" disabled>Next</Button>
+              ) : (
+                <Button asChild variant="secondary" size="sm">
+                  <Link href={href({ page: page + 1 })}>Next</Link>
+                </Button>
+              )}
             </div>
           </div>
         )}

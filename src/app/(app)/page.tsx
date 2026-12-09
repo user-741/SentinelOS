@@ -7,7 +7,7 @@ import { isDesktopApp } from "@/lib/agent-config";
 import { GettingStarted } from "@/components/getting-started";
 import { AddDeviceButton } from "@/components/add-device";
 import { dashboardData } from "@/lib/queries/dashboard";
-import { formatDateTime, formatPercent, relativeTime } from "@/lib/format";
+import { formatDateTime, formatPercent, relativeTime, enumLabel } from "@/lib/format";
 import { STATUS_LABEL } from "@/lib/device-status";
 import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, Meter, PageHeader } from "@/components/ui/primitives";
 import { StatusBadge } from "@/components/status";
@@ -65,7 +65,7 @@ export default async function OverviewPage() {
             <Stat href="/devices" label="Enrolled devices" value={d.total} icon={<MonitorSmartphone />} />
             <Stat href="/devices?status=ONLINE" label="Online" value={d.online} icon={<Wifi />} tone="ok" />
             <Stat href="/devices?status=OFFLINE" label="Offline" value={d.offline} icon={<WifiOff />} />
-            <Stat href="/devices?status=ATTENTION" label="Need attention" value={d.attention} icon={<AlertTriangle />} tone={d.attention ? "warn" : undefined} />
+            <Stat href="/devices?status=ATTENTION" label="Online with issues" value={d.attention} icon={<AlertTriangle />} tone={d.attention ? "warn" : undefined} />
             <Stat href="/alerts" label="Critical alerts" value={d.criticalAlerts} icon={<Bell />} tone={d.criticalAlerts ? "crit" : undefined} />
             <Stat href="/tickets" label="Open tickets" value={d.openTickets} icon={<Ticket />} />
           </div>
@@ -192,7 +192,7 @@ export default async function OverviewPage() {
                         {a.device.hostname} · {relativeTime(a.detectedAt)}
                       </div>
                     </div>
-                    <Badge tone={a.status === "RESOLVED" ? "ok" : a.status === "ACKNOWLEDGED" ? "info" : "neutral"}>{a.status.toLowerCase()}</Badge>
+                    <Badge tone={a.status === "RESOLVED" ? "ok" : a.status === "ACKNOWLEDGED" ? "info" : "neutral"}>{enumLabel(a.status)}</Badge>
                   </Link>
                 ))}
               </div>

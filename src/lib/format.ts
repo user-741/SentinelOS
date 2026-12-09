@@ -1,7 +1,7 @@
 export function formatBytes(bytes: number | bigint | null | undefined, digits = 1): string {
-  if (bytes === null || bytes === undefined) return "—";
+  if (bytes === null || bytes === undefined) return "-";
   let n = Number(bytes);
-  if (!Number.isFinite(n)) return "—";
+  if (!Number.isFinite(n)) return "-";
   const units = ["B", "KB", "MB", "GB", "TB", "PB"];
   let i = 0;
   while (n >= 1024 && i < units.length - 1) {
@@ -12,7 +12,7 @@ export function formatBytes(bytes: number | bigint | null | undefined, digits = 
 }
 
 export function formatPercent(v: number | null | undefined, digits = 0) {
-  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  if (v === null || v === undefined || !Number.isFinite(v)) return "-";
   return `${v.toFixed(digits)}%`;
 }
 
@@ -30,7 +30,13 @@ export function relativeTime(date: Date | string | null | undefined, now = Date.
 }
 
 export function formatDateTime(date: Date | string | null | undefined) {
-  if (!date) return "—";
+  if (!date) return "-";
   const d = typeof date === "string" ? new Date(date) : date;
   return d.toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** Turns an enum value such as IN_PROGRESS into a label such as "In progress". */
+export function enumLabel(value: string): string {
+  const s = value.replace(/_/g, " ").toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }

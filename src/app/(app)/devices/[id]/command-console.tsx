@@ -6,7 +6,7 @@ import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, In
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { apiRequest } from "@/lib/client-api";
 import type { ParamSpec } from "@/lib/command-params";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, enumLabel } from "@/lib/format";
 
 type Template = { key: string; name: string; description: string; parameters: ParamSpec[]; risk: "READ_ONLY" | "DISRUPTIVE" | "DESTRUCTIVE"; requiresConfirmation: boolean };
 type HistoryRow = { id: string; status: string; exitCode: number | null; createdAt: string; completedAt: string | null; parameters: Record<string, unknown>; template: { name: string }; requestedBy: { name: string } };
@@ -199,7 +199,7 @@ export function CommandConsole({ deviceId, canRun, canRunDestructive, offline }:
                     {Object.keys(h.parameters ?? {}).length ? ` · ${Object.entries(h.parameters).map(([k, v]) => `${k}=${v}`).join(", ")}` : ""}
                   </div>
                 </button>
-                <Badge tone={STATUS_TONE[h.status] ?? "neutral"}>{h.status === "DISPATCHED" ? "sent" : h.status.toLowerCase().replace("_", " ")}</Badge>
+                <Badge tone={STATUS_TONE[h.status] ?? "neutral"}>{h.status === "DISPATCHED" ? "Sent" : enumLabel(h.status)}</Badge>
                 {h.status === "QUEUED" && canRun && (
                   <Button variant="ghost" size="icon" onClick={() => cancel(h.id)} aria-label="Cancel" title="Cancel">
                     <X />
@@ -230,7 +230,7 @@ export function CommandConsole({ deviceId, canRun, canRunDestructive, offline }:
           {openJob && (
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-sm">
-                <Badge tone={STATUS_TONE[openJob.status] ?? "neutral"}>{openJob.status.toLowerCase().replace("_", " ")}</Badge>
+                <Badge tone={STATUS_TONE[openJob.status] ?? "neutral"}>{enumLabel(openJob.status)}</Badge>
                 {openJob.exitCode !== null && <span className="text-muted-foreground">exit code {openJob.exitCode}</span>}
                 {ACTIVE.has(openJob.status) && (
                   <span className="flex items-center gap-1.5 text-muted-foreground">

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { env } from "@/lib/env";
-import { formatDateTime, relativeTime } from "@/lib/format";
+import { formatDateTime, relativeTime, enumLabel } from "@/lib/format";
 import { PASSWORD_RULES } from "@/lib/auth/password";
 import { Badge, Card, CardContent, CardHeader, CardTitle, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
 import { AlertRulesForm, ChangePasswordForm, NewUserButton, UserRowActions } from "./settings-client";
@@ -42,7 +42,7 @@ export default async function SettingsPage() {
             </div>
             <div>
               <dt className="text-muted-foreground">Role</dt>
-              <dd>{me.role.toLowerCase()}</dd>
+              <dd>{enumLabel(me.role)}</dd>
             </div>
           </dl>
           <div>
@@ -78,7 +78,7 @@ export default async function SettingsPage() {
                     {u.name} {u.id === me.id && <Badge>you</Badge>}
                   </Td>
                   <Td className="text-muted-foreground">{u.email}</Td>
-                  <Td>{u.role.name.toLowerCase()}</Td>
+                  <Td>{enumLabel(u.role.name)}</Td>
                   <Td>
                     <Badge tone={u.isActive ? "ok" : "neutral"}>{u.isActive ? "active" : "disabled"}</Badge>
                     {u.lockedUntil && u.lockedUntil > new Date() && (

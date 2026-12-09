@@ -101,7 +101,7 @@ export function Badge({ className, tone, ...props }: React.HTMLAttributes<HTMLSp
 
 export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full overflow-x-auto scrollbar-thin">
+    <div className="w-full overflow-x-auto scrollbar-thin focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="region" aria-label="Table">
       <table className={cn("w-full text-sm", className)} {...props} />
     </div>
   );

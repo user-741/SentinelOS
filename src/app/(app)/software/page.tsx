@@ -75,9 +75,9 @@ export default async function SoftwarePage({ searchParams }: { searchParams: Pro
                         {r.name}
                       </Link>
                     </Td>
-                    <Td className="max-w-[220px] truncate text-muted-foreground">{r.publisher ?? "—"}</Td>
+                    <Td className="max-w-[220px] truncate text-muted-foreground">{r.publisher ?? "-"}</Td>
                     <Td className="tabular text-right">{Number(r.devices)}</Td>
-                    <Td className="text-xs text-muted-foreground">{r.versions.length > 1 ? <Badge tone="warn">{r.versions.length} versions</Badge> : r.versions[0] ?? "—"}</Td>
+                    <Td className="text-xs text-muted-foreground">{r.versions.length > 1 ? <Badge tone="warn">{r.versions.length} versions</Badge> : r.versions[0] ?? "-"}</Td>
                   </tr>
                 ))}
               </tbody>
@@ -97,7 +97,7 @@ export default async function SoftwarePage({ searchParams }: { searchParams: Pro
                 {detail.map((d) => (
                   <Link key={d.id} href={`/devices/${d.device.id}?tab=applications`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-accent/40">
                     <span className="text-sm">{d.device.hostname}</span>
-                    <span className="font-mono text-xs text-muted-foreground">{d.version ?? "—"}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{d.version ?? "-"}</span>
                   </Link>
                 ))}
               </div>

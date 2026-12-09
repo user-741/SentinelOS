@@ -4,7 +4,7 @@ import { ChevronLeft } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, enumLabel } from "@/lib/format";
 import { idSchema } from "@/lib/validation";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 import { CommentBox, TicketControls } from "../ticket-forms";
@@ -36,8 +36,8 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
           <h1 className="text-xl font-semibold tracking-tight">
             <span className="text-muted-foreground">#{t.number}</span> {t.title}
           </h1>
-          <Badge tone={TONE[t.priority]}>{t.priority.toLowerCase()}</Badge>
-          <Badge>{t.status.replace("_", " ").toLowerCase()}</Badge>
+          <Badge tone={TONE[t.priority]}>{enumLabel(t.priority)}</Badge>
+          <Badge>{enumLabel(t.status)}</Badge>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           Opened by {t.createdBy.name} {formatDateTime(t.createdAt)}
@@ -68,7 +68,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
                   Linked alerts:{" "}
                   {t.alerts.map((a) => (
                     <span key={a.id} className="mr-2">
-                      {a.title} ({a.status.toLowerCase()})
+                      {a.title} ({enumLabel(a.status)})
                     </span>
                   ))}
                 </div>

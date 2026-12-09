@@ -44,14 +44,14 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
     <div className="mx-auto max-w-[1500px]">
       <PageHeader title="Audit Logs" description="Append-only record of every privileged action: who, what, which device, when, and whether it succeeded." />
       <form className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <select name="action" defaultValue={sp.action ?? ""} className="h-9 rounded-md border border-input bg-background px-2.5">
+        <select name="action" aria-label="Filter by action" defaultValue={sp.action ?? ""} className="h-9 rounded-md border border-input bg-background px-2.5">
           <option value="">All actions</option>
           {actions.map((a) => (
             <option key={a.action}>{a.action}</option>
           ))}
         </select>
         <input name="actor" defaultValue={sp.actor ?? ""} placeholder="Actor email" className="h-9 w-56 rounded-md border border-input bg-background px-3 placeholder:text-muted-foreground" />
-        <select name="result" defaultValue={sp.result ?? ""} className="h-9 rounded-md border border-input bg-background px-2.5">
+        <select name="result" aria-label="Filter by result" defaultValue={sp.result ?? ""} className="h-9 rounded-md border border-input bg-background px-2.5">
           <option value="">Any result</option>
           <option value="success">Succeeded</option>
           <option value="failed">Failed</option>
@@ -89,15 +89,15 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
                     ) : l.targetType ? (
                       <span className="text-muted-foreground">{l.targetType}</span>
                     ) : (
-                      "—"
+                      "-"
                     )}
                   </Td>
                   <Td>
                     <Badge tone={l.success ? "ok" : "crit"}>{l.success ? "success" : "failed"}</Badge>
                   </Td>
-                  <Td className="font-mono text-xs text-muted-foreground">{l.ipAddress ?? "—"}</Td>
+                  <Td className="font-mono text-xs text-muted-foreground">{l.ipAddress ?? "-"}</Td>
                   <Td className="max-w-[380px] truncate font-mono text-[11px] text-muted-foreground" title={l.details ? JSON.stringify(l.details) : undefined}>
-                    {l.details ? JSON.stringify(l.details) : "—"}
+                    {l.details ? JSON.stringify(l.details) : "-"}
                   </Td>
                 </tr>
               ))}
@@ -110,12 +110,20 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
               Page {page} of {pages}
             </span>
             <div className="flex gap-2">
-              <Button asChild variant="secondary" size="sm" className={page <= 1 ? "pointer-events-none opacity-50" : ""}>
-                <Link href={qs(page - 1)}>Previous</Link>
-              </Button>
-              <Button asChild variant="secondary" size="sm" className={page >= pages ? "pointer-events-none opacity-50" : ""}>
-                <Link href={qs(page + 1)}>Next</Link>
-              </Button>
+              {page <= 1 ? (
+                <Button variant="secondary" size="sm" disabled>Previous</Button>
+              ) : (
+                <Button asChild variant="secondary" size="sm">
+                  <Link href={qs(page - 1)}>Previous</Link>
+                </Button>
+              )}
+              {page >= pages ? (
+                <Button variant="secondary" size="sm" disabled>Next</Button>
+              ) : (
+                <Button asChild variant="secondary" size="sm">
+                  <Link href={qs(page + 1)}>Next</Link>
+                </Button>
+              )}
             </div>
           </div>
         )}

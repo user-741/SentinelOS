@@ -29,7 +29,7 @@ export const PATCH = handler(async (req: Request, ctx: { params: Promise<{ id: s
     const ticket = await prisma.ticket.create({
       data: {
         title: alert.title,
-        description: `${alert.description}\n\nSuggested fix: ${alert.recommendation ?? "—"}\n\nCreated from an alert detected ${alert.detectedAt.toISOString()}.`,
+        description: `${alert.description}\n\nSuggested fix: ${alert.recommendation ?? "none given"}\n\nCreated from an alert detected ${alert.detectedAt.toISOString()}.`,
         priority: alert.severity === "CRITICAL" ? "HIGH" : "MEDIUM",
         deviceId: alert.deviceId,
         createdById: user.id,
