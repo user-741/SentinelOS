@@ -75,7 +75,7 @@ async function deviceContext(id: string) {
   const m = d.metrics[0];
   const checks = postureChecks(d.posture as PostureReport | null).filter((c) => c.ok === false).map((c) => c.label);
   let t = `PC ${d.hostname}\n`;
-  t += line("Windows", `${d.osName} ${d.osVersion}${d.osBuild ? ` build ${d.osBuild}` : ""}`);
+  t += line("Operating system", `${d.osName} ${d.osVersion}${d.osBuild ? ` build ${d.osBuild}` : ""}`);
   t += line("Hardware", [d.manufacturer, d.model].filter(Boolean).join(" "));
   t += line("Memory GB", d.totalRamBytes ? Math.round(Number(d.totalRamBytes) / 1024 ** 3) : null);
   t += line("Disk free GB", d.freeDiskBytes ? Math.round(Number(d.freeDiskBytes) / 1024 ** 3) : null);

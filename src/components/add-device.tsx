@@ -11,7 +11,7 @@ import { Button, Label, Select } from "@/components/ui/primitives";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { apiRequest } from "@/lib/client-api";
 
-type Created = { id: string; expiresAt: string; maxUses: number; command: string; cmdFile: string; addresses: string[] };
+type Created = { id: string; expiresAt: string; maxUses: number; command: string; cmdFile: string; shellCommand: string | null; addresses: string[] };
 type Status = { useCount: number; maxUses: number; expired: boolean; device: { id: string; hostname: string } | null };
 
 export function AddDeviceButton({ size }: { size?: "sm" | "default" }) {
@@ -23,6 +23,7 @@ export function AddDeviceButton({ size }: { size?: "sm" | "default" }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [os, setOs] = useState<"windows" | "unix">("windows");
 
   function reset() {
     setCreated(null);
@@ -56,7 +57,7 @@ export function AddDeviceButton({ size }: { size?: "sm" | "default" }) {
 
   async function copy() {
     if (!created) return;
-    if (await copyText(created.command)) {
+    if (await copyText(os === "unix" && created.shellCommand ? created.shellCommand : created.command)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } else setError("Could not copy automatically. Select the command and press Ctrl+C.");
@@ -82,13 +83,13 @@ export function AddDeviceButton({ size }: { size?: "sm" | "default" }) {
           <Plus /> Add device
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-2xl" title="Add a Windows computer" description="Install the SentinelOS agent on the computer you want to monitor.">
+      <DialogContent className="max-w-2xl" title="Add a computer" description="Install the SentinelOS agent on the computer you want to monitor.">
         {!created ? (
           <div className="space-y-4">
             <ul className="space-y-1.5 text-sm text-muted-foreground">
-              <li>• The computer needs Windows 10, Windows 11 or Windows Server 2016 or later.</li>
+              <li>• Windows 10, Windows 11 or Windows Server 2016 or later. Mac (macOS 12 or later) and Linux (with systemd) work too, with fewer features.</li>
               <li>• It must be on the same network as this computer, or able to reach it.</li>
-              <li>• You need to be able to open PowerShell as an administrator on it.</li>
+              <li>• You need administrator rights on it (or sudo on Mac and Linux).</li>
               <li>• Keep SentinelOS open here while it connects.</li>
             </ul>
             <div className="space-y-1.5">
@@ -119,6 +120,41 @@ export function AddDeviceButton({ size }: { size?: "sm" | "default" }) {
           </div>
         ) : (
           <div className="space-y-4">
+            <div role="radiogroup" aria-label="Type of computer" className="inline-flex rounded-md border p-0.5 text-sm">
+              {(["windows", "unix"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={os === k}
+                  onClick={() => setOs(k)}
+                  className={`rounded px-3 py-1 ${os === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {k === "windows" ? "Windows" : "Mac or Linux"}
+                </button>
+              ))}
+            </div>
+            {os === "unix" ? (
+              created.shellCommand ? (
+                <ol className="space-y-3 text-sm">
+                  <li>
+                    <span className="font-medium">1. On the other computer,</span> open <strong>Terminal</strong> (on a Mac: Applications &gt; Utilities).
+                  </li>
+                  <li>
+                    <span className="font-medium">2. Paste this command</span>, press Enter, and type that computer&apos;s password if asked:
+                    <div className="relative mt-2">
+                      <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-background p-3 pr-24 font-mono text-[11px] leading-relaxed scrollbar-thin">{created.shellCommand}</pre>
+                      <Button size="sm" variant="secondary" className="absolute right-2 top-2" onClick={copy}>
+                        {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}
+                      </Button>
+                    </div>
+                  </li>
+                  <li className="text-xs text-muted-foreground">On Mac and Linux you get health, alerts, software and process lists, and scripts. Security checks, remote desktop, isolation and app blocking are Windows only for now.</li>
+                </ol>
+              ) : (
+                <p className="text-sm text-crit">Mac and Linux enrolment needs the console&apos;s certificate key. Restart SentinelOS and try again.</p>
+              )
+            ) : (
             <ol className="space-y-3 text-sm">
               <li>
                 <span className="font-medium">1. On the other computer,</span> right-click Start and choose <strong>Terminal (Admin)</strong> or <strong>Windows PowerShell (Admin)</strong>.
@@ -141,6 +177,7 @@ export function AddDeviceButton({ size }: { size?: "sm" | "default" }) {
                 </div>
               </li>
             </ol>
+            )}
             <div className="flex items-center gap-2 rounded-md border bg-background px-3 py-2.5 text-sm">
               {connected ? <CheckCircle2 className="size-4 text-ok" /> : <Loader2 className="size-4 animate-spin text-muted-foreground" />}
               {status?.expired
@@ -155,7 +192,7 @@ export function AddDeviceButton({ size }: { size?: "sm" | "default" }) {
                 <li>• If Windows asked whether to allow SentinelOS on your network, it must be allowed. Check Windows Security &gt; Firewall &gt; Allow an app.</li>
                 <li>• Both computers must be on the same network. This computer is reachable at: {created.addresses.join(", ")}</li>
                 <li>• If you see &quot;running scripts is disabled&quot;, your organisation blocks PowerShell scripts. Ask your administrator to allow the agent.</li>
-                <li>• The installer writes a log to C:\ProgramData\SentinelOS\Agent\agent.log on the other computer.</li>
+                <li>• The agent writes a log to C:\ProgramData\SentinelOS\Agent\agent.log on Windows, /var/lib/sentinelos/agent.log on Linux, and /Library/Application Support/SentinelOS/agent.log on a Mac.</li>
               </ul>
             </details>
             <p className="text-xs text-muted-foreground">

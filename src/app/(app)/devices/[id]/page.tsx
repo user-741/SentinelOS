@@ -44,7 +44,7 @@ const TABS = [
   ["applications", "Applications"],
   ["services", "Services"],
   ["network", "Network"],
-  ["events", "Event log"],
+  ["events", "Events"],
   ["activity", "Activity"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -65,11 +65,14 @@ export default async function DevicePage({ params, searchParams }: Props) {
   if (!parsedId.success) notFound();
   const id = parsedId.data;
   const sp = await searchParams;
-  const tab: Tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? "overview") as Tab;
+  let tab: Tab = (TABS.find(([k]) => k === sp.tab)?.[0] ?? "overview") as Tab;
   const range: RangeKey = sp.range && sp.range in RANGES ? (sp.range as RangeKey) : "24h";
 
   const data = await getDevice(id);
   if (!data) notFound();
+  // Security checks and Windows troubleshooting don't apply to Mac and Linux yet.
+  const tabs = TABS.filter(([k]) => data.device.platform === "windows" || (k !== "security" && k !== "troubleshoot"));
+  if (!tabs.some(([k]) => k === tab)) tab = "overview";
   const { device, latest, status, health } = data;
 
   await prisma.device.update({ where: { id }, data: { lastAccessedAt: new Date() } });
@@ -131,7 +134,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
       )}
 
       <nav className="mb-4 flex overflow-x-auto border-b scrollbar-thin" aria-label="Device sections">
-        {TABS.map(([k, label]) => (
+        {tabs.map(([k, label]) => (
           <Link
             key={k}
             href={tabHref(k)}

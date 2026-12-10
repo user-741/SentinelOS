@@ -13,7 +13,8 @@ export function agentEndpoint(): AgentEndpoint | null {
     .filter(Boolean);
   if (urls.length === 0) return null;
   const fp = (process.env.SENTINEL_AGENT_FINGERPRINT ?? "").trim().toUpperCase();
-  return { urls, fingerprint: fp || null };
+  const pk = (process.env.SENTINEL_AGENT_PUBKEY ?? "").trim();
+  return { urls, fingerprint: fp || null, pubkey: fp && pk ? pk : null };
 }
 
 export const isDesktopApp = () => process.env.SENTINEL_DESKTOP === "1";

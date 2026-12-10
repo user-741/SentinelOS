@@ -5,6 +5,7 @@ import { checkinSchema } from "@/lib/agent-schema";
 import { authenticateAgent, recordCheckin } from "@/lib/agent-ingest";
 import { rateLimit } from "@/lib/rate-limit";
 import { AGENT_VERSION, agentEndpoint } from "@/lib/agent-config";
+import { SHELL_AGENT_VERSION } from "@/lib/agent-version";
 import { clientIp } from "@/lib/auth/session";
 import { portalUrl } from "@/lib/tickets";
 
@@ -25,7 +26,7 @@ export const POST = handler(async (req: Request) => {
     heartbeatIntervalSec: device.heartbeatIntervalSec,
     maintenanceMode: device.maintenanceMode,
     pendingJobs,
-    latestAgentVersion: AGENT_VERSION,
+    latestAgentVersion: (body.facts.platform ?? "windows") === "windows" ? AGENT_VERSION : SHELL_AGENT_VERSION,
     // "Get IT help": trust the desktop app's portal certificate and add a shortcut, or remove both.
     // The console's current addresses (new IP, VPN). The agent adds them to its list; the pin stays the same.
     servers: agentEndpoint()?.urls ?? [],

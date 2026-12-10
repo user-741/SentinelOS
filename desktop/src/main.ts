@@ -204,6 +204,7 @@ async function boot() {
       SENTINEL_DESKTOP: "1",
       SENTINEL_AGENT_URLS: gateway ? gateway.urls.join(",") : "",
       SENTINEL_AGENT_FINGERPRINT: gateway?.fingerprint ?? "",
+      SENTINEL_AGENT_PUBKEY: gateway?.pubkey ?? "",
       SENTINEL_PORTAL_URL: portal?.url ?? "",
       SENTINEL_PORTAL_CERT: portal ? Buffer.from(portal.certPem).toString("base64") : "",
       SENTINEL_DATA_KEY: dataKey(),

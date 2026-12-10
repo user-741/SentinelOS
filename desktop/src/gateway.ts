@@ -16,10 +16,10 @@ import path from "node:path";
 import selfsigned from "selfsigned";
 
 export const GATEWAY_PORT = 47320;
-const ALLOWED = [/^\/api\/agent\/(enroll|checkin|jobs)$/, /^\/api\/agent\/jobs\/[a-z0-9]{20,40}$/, /^\/agent\/(agent|install|uninstall)\.ps1$/];
+const ALLOWED = [/^\/api\/agent\/(enroll|checkin|jobs|shell-jobs)$/, /^\/api\/agent\/jobs\/[a-z0-9]{20,40}$/, /^\/agent\/(agent|install|uninstall)\.(ps1|sh)$/];
 const MAX_BODY = 4 * 1024 * 1024;
 
-export type GatewayInfo = { urls: string[]; fingerprint: string; stop: () => Promise<void> };
+export type GatewayInfo = { urls: string[]; fingerprint: string; pubkey: string; stop: () => Promise<void> };
 
 async function loadOrCreateCert(dir: string, encrypt: (s: string) => Buffer, decrypt: (b: Buffer) => string) {
   fs.mkdirSync(dir, { recursive: true });
@@ -35,6 +35,12 @@ async function loadOrCreateCert(dir: string, encrypt: (s: string) => Buffer, dec
   fs.writeFileSync(certFile, pems.cert);
   fs.writeFileSync(keyFile, encrypt(pems.private), { mode: 0o600 });
   return { cert: pems.cert, key: pems.private };
+}
+
+/** Base64 SHA-256 of the public key, the form curl's --pinnedpubkey uses (Mac and Linux agents). */
+export function pubkeyPinOf(certPem: string) {
+  const spki = new X509Certificate(certPem).publicKey.export({ type: "spki", format: "der" });
+  return createHash("sha256").update(spki).digest("base64");
 }
 
 export function fingerprintOf(certPem: string) {
@@ -64,6 +70,7 @@ export async function startGateway(opts: {
 }): Promise<GatewayInfo> {
   const { cert, key } = await loadOrCreateCert(path.join(opts.dataDir, "gateway"), opts.encrypt, opts.decrypt);
   const fingerprint = fingerprintOf(cert);
+  const pubkey = pubkeyPinOf(cert);
 
   const server = https.createServer({ cert, key, minVersion: "TLSv1.2" }, (req, res) => {
     const url = new URL(req.url ?? "/", "https://gateway");
@@ -123,5 +130,5 @@ export async function startGateway(opts: {
   });
   const urls = reachableUrls();
   opts.log(`Agent gateway listening on port ${GATEWAY_PORT} (${urls.join(", ")})`);
-  return { urls, fingerprint, stop: () => new Promise((r) => server.close(() => r())) };
+  return { urls, fingerprint, pubkey, stop: () => new Promise((r) => server.close(() => r())) };
 }

@@ -5,6 +5,7 @@
 import { MORE_TEMPLATES } from "./command-templates-more";
 import { FIX_TEMPLATES } from "./command-templates-fixes";
 import { PROTECT_TEMPLATES } from "./command-templates-protect";
+import { UNIX_TEMPLATES } from "./command-templates-unix";
 import type { PrismaClient } from "../src/generated/prisma/client.ts";
 import { COMMAND_TEMPLATES } from "./command-templates.ts";
 
@@ -31,7 +32,7 @@ export async function seedBase(prisma: PrismaClient) {
   ];
   for (const r of rules) await prisma.alertRule.upsert({ where: { type: r.type }, update: {}, create: r });
 
-  for (const t of [...COMMAND_TEMPLATES, ...MORE_TEMPLATES, ...FIX_TEMPLATES, ...PROTECT_TEMPLATES]) {
+  for (const t of [...COMMAND_TEMPLATES, ...MORE_TEMPLATES, ...FIX_TEMPLATES, ...PROTECT_TEMPLATES, ...UNIX_TEMPLATES]) {
     await prisma.commandTemplate.upsert({ where: { key: t.key }, update: { ...t, parameters: t.parameters }, create: { ...t, parameters: t.parameters } });
   }
 

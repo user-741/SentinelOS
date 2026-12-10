@@ -6,7 +6,7 @@ import { assertSameOrigin, handler, HttpError, parseJson } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { clientIp, requirePermission } from "@/lib/auth/session";
 import { agentEndpoint } from "@/lib/agent-config";
-import { buildEnrollCmdFile, buildEnrollCommand } from "@/lib/agent-command";
+import { buildEnrollCmdFile, buildEnrollCommand, buildShellEnrollCommand } from "@/lib/agent-command";
 
 const body = z
   .object({
@@ -15,6 +15,14 @@ const body = z
     maxUses: z.coerce.number().int().min(1).max(500).default(1),
   })
   .strict();
+
+function shellCommand(endpoint: Parameters<typeof buildShellEnrollCommand>[0], token: string) {
+  try {
+    return buildShellEnrollCommand(endpoint, token);
+  } catch {
+    return null;
+  }
+}
 
 /** Creates an enrollment code and returns the install command. The raw token is shown once. */
 export const POST = handler(async (req: Request) => {
@@ -35,7 +43,7 @@ export const POST = handler(async (req: Request) => {
   });
   await audit({ actor: user, action: "enrollment.token.create", targetType: "EnrollmentToken", targetId: row.id, success: true, ipAddress: await clientIp(), details: { label: row.label, maxUses: row.maxUses, expiresAt: row.expiresAt.toISOString() } });
   return NextResponse.json(
-    { id: row.id, expiresAt: row.expiresAt, maxUses: row.maxUses, command: buildEnrollCommand(endpoint, token), cmdFile: buildEnrollCmdFile(endpoint, token), addresses: endpoint.urls },
+    { id: row.id, expiresAt: row.expiresAt, maxUses: row.maxUses, command: buildEnrollCommand(endpoint, token), cmdFile: buildEnrollCmdFile(endpoint, token), shellCommand: shellCommand(endpoint, token), addresses: endpoint.urls },
     { status: 201 }
   );
 });

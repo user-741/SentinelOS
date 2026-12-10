@@ -22,6 +22,8 @@ export type TemplateSeed = {
   risk: "READ_ONLY" | "DISRUPTIVE" | "DESTRUCTIVE";
   timeoutSec: number;
   requiresConfirmation: boolean;
+  /** windows (default), linux, macos. Mac and Linux scripts are bash. */
+  platforms?: string[];
 };
 
 export const COMMAND_TEMPLATES: TemplateSeed[] = [
