@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  // Staff accounts only ever see the self-service portal.
+  if (user.role === "STAFF") redirect("/portal");
   const update = await updateStatus().catch(() => null);
 
   return (

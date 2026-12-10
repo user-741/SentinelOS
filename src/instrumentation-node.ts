@@ -9,6 +9,9 @@ export async function startBackgroundJobs() {
   setInterval(() => sweepJobs().catch((e) => log("job sweep failed", e)), 60_000).unref();
   const { tickSchedules, tickAlertTriggers } = await import("@/lib/automation");
   const { tickNotifications } = await import("@/lib/notify");
+  const { sweepSla } = await import("@/lib/tickets");
+  const { pollMailbox } = await import("@/lib/mail-in");
+  setInterval(() => pollMailbox().catch((e) => log("helpdesk mailbox failed", e)), 60_000).unref();
   let busy = false;
   setInterval(async () => {
     if (busy) return;
@@ -17,6 +20,7 @@ export async function startBackgroundJobs() {
       await tickSchedules().catch((e) => log("automation schedule failed", e));
       await tickAlertTriggers().catch((e) => log("automation alert trigger failed", e));
       await tickNotifications().catch((e) => log("notifications failed", e));
+      await sweepSla().catch((e) => log("SLA check failed", e));
     } finally {
       busy = false;
     }
@@ -29,6 +33,8 @@ export async function startBackgroundJobs() {
       await prisma.deviceChange.deleteMany({ where: { detectedAt: { lt: new Date(Date.now() - 180 * day) } } });
       await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
       await prisma.enrollmentToken.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 30 * day) } } });
+      await prisma.inboundEmail.deleteMany({ where: { receivedAt: { lt: new Date(Date.now() - 90 * day) } } });
+      await prisma.portalInvite.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 30 * day) } } });
     } catch (e) {
       log("retention cleanup failed", e);
     }

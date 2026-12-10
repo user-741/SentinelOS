@@ -12,6 +12,9 @@ import { APP_VERSION } from "@/lib/version";
 import { decryptSecret } from "@/lib/auth/totp";
 import { maskTarget } from "@/lib/notify-format";
 import { agentEndpoint, isDesktopApp } from "@/lib/agent-config";
+import { MailInSettings, PortalSettings, SlaSettings } from "./helpdesk-settings";
+import { getSlaPolicy, portalUrl } from "@/lib/tickets";
+import { getMailIn } from "@/lib/mail-in";
 
 export const metadata = { title: "Settings" };
 
@@ -23,7 +26,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const mine = await prisma.user.findUniqueOrThrow({ where: { id: me.id }, select: { totpEnabledAt: true, recoveryCodeHashes: true } });
   const isAdmin = can(me.role, "users:manage");
   const users = isAdmin
-    ? await prisma.user.findMany({ orderBy: { createdAt: "asc" }, include: { role: true, _count: { select: { sessions: true } } } })
+    ? await prisma.user.findMany({ where: { role: { name: { not: "STAFF" } } }, orderBy: { createdAt: "asc" }, include: { role: true, _count: { select: { sessions: true } } } })
     : [];
   const cfg = env();
   const endpoint = agentEndpoint();
@@ -33,6 +36,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const tokens = can(me.role, "reports:export")
     ? await prisma.apiToken.findMany({ where: { userId: me.id, revokedAt: null }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, prefix: true, createdAt: true, lastUsedAt: true, expiresAt: true } })
     : [];
+  const canHelpdesk = can(me.role, "settings:manage");
+  const [helpdeskRow, sla, mailIn] = canHelpdesk ? await Promise.all([prisma.appSetting.findUnique({ where: { key: "helpdesk" } }), getSlaPolicy(), getMailIn()]) : [null, null, null];
+  const helpdesk = (helpdeskRow?.value ?? {}) as { portalTitle?: string; emailRequesters?: boolean; staffShortcut?: boolean };
   const [channels, smtpRow] = canNotify ? await Promise.all([prisma.notificationChannel.findMany({ orderBy: { createdAt: "asc" } }), prisma.appSetting.findUnique({ where: { key: "smtp" } })]) : [[], null];
   const smtpValue = smtpRow?.value as { host: string; port: number; secure: boolean; user?: string; from: string; passwordEnc?: string } | undefined;
   const readTarget = (c: { kind: string; target: string }) => {
@@ -148,6 +154,27 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </Card>
       )}
 
+      {canHelpdesk && (
+        <Card id="helpdesk" className="scroll-mt-20">
+          <CardHeader>
+            <CardTitle>Helpdesk</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <section aria-labelledby="hd-portal" className="space-y-2">
+              <h3 id="hd-portal" className="text-sm font-semibold">Staff portal</h3>
+              <PortalSettings initial={{ portalTitle: helpdesk.portalTitle ?? "", emailRequesters: helpdesk.emailRequesters !== false, staffShortcut: helpdesk.staffShortcut === true }} portalUrl={portalUrl()} />
+            </section>
+            <section aria-labelledby="hd-sla" className="space-y-2 border-t pt-4">
+              <h3 id="hd-sla" className="text-sm font-semibold">Response and resolve targets (SLA)</h3>
+              {sla && <SlaSettings initial={sla} />}
+            </section>
+            <section aria-labelledby="hd-mail" className="space-y-2 border-t pt-4">
+              <h3 id="hd-mail" className="text-sm font-semibold">Tickets by email</h3>
+              <MailInSettings initial={mailIn ? { enabled: mailIn.enabled, host: mailIn.host, port: mailIn.port, secure: mailIn.secure, user: mailIn.user, folder: mailIn.folder, acceptUnknown: mailIn.acceptUnknown, hasPassword: !!mailIn.password, lastCheckedAt: mailIn.lastCheckedAt, lastError: mailIn.lastError, lastCount: mailIn.lastCount } : null} />
+            </section>
+          </CardContent>
+        </Card>
+      )}
       {rules.length > 0 && (
         <Card id="alert-rules" className="scroll-mt-20">
           <CardHeader>

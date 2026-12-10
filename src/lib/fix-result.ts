@@ -29,8 +29,8 @@ export function parseFixResult(stdout: string | null | undefined): FixResult | n
   const checks = asArray(j.checks as Record<string, unknown> | Record<string, unknown>[])
     .filter((c) => c && typeof c === "object" && typeof c.name === "string")
     .map((c) => ({ name: String(c.name), before: c.before ?? null, after: c.after ?? null, ok: typeof c.ok === "boolean" ? c.ok : null }));
-  const { result: _r, summary, checks: _c, ...extra } = j;
-  return { result, summary: typeof summary === "string" ? summary : "", checks, extra };
+  const extra = Object.fromEntries(Object.entries(j).filter(([k]) => !["result", "summary", "checks"].includes(k)));
+  return { result, summary: typeof j.summary === "string" ? j.summary : "", checks, extra };
 }
 
 export const RESULT_TEXT: Record<FixResult["result"], { label: string; tone: "ok" | "crit" | "info" | "neutral" }> = {

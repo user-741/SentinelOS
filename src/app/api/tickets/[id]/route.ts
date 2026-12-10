@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { assertSameOrigin, handler, HttpError, parseJson } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { clientIp, requirePermission } from "@/lib/auth/session";
+import { updateTicket } from "@/lib/tickets";
 import { idSchema } from "@/lib/validation";
 
 const body = z
@@ -12,6 +13,7 @@ const body = z
     priority: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).optional(),
     assigneeId: idSchema.nullable().optional(),
     deviceId: idSchema.nullable().optional(),
+    requesterId: idSchema.nullable().optional(),
     resolution: z.string().trim().max(10_000).optional(),
     title: z.string().trim().min(3).max(160).optional(),
   })
@@ -27,15 +29,8 @@ export const PATCH = handler(async (req: Request, ctx: { params: Promise<{ id: s
   if (!before) throw new HttpError(404, "Ticket not found");
   if (input.status === "RESOLVED" && !input.resolution && !before.resolution) throw new HttpError(422, "Add a short note about how it was resolved");
   if (input.assigneeId && !(await prisma.user.findFirst({ where: { id: input.assigneeId, isActive: true } }))) throw new HttpError(422, "Assignee not found");
-  const now = new Date();
-  const ticket = await prisma.ticket.update({
-    where: { id },
-    data: {
-      ...input,
-      resolvedAt: input.status === "RESOLVED" ? now : input.status && input.status !== "CLOSED" ? null : undefined,
-      closedAt: input.status === "CLOSED" ? now : input.status ? null : undefined,
-    },
-  });
+  if (input.requesterId && !(await prisma.employee.findUnique({ where: { id: input.requesterId } }))) throw new HttpError(422, "Employee not found");
+  const { ticket } = (await updateTicket(id, input, { kind: "technician" }))!;
   // Changes become part of the ticket's history.
   const changes = Object.entries(input)
     .filter(([k, v]) => (before as Record<string, unknown>)[k] !== v)

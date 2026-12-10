@@ -20,6 +20,7 @@ import { PrismaClient } from "../../src/generated/prisma/client.ts";
 import { seedBase } from "../../prisma/seed-core.ts";
 import { freePort, prepareDatabase, startPostgres, type PgHandle } from "./postgres.ts";
 import { startGateway, type GatewayInfo } from "./gateway.ts";
+import { startPortal, type PortalInfo } from "./portal.ts";
 import { backup, restore } from "./backup.ts";
 
 const APP_NAME = "SentinelOS";
@@ -51,6 +52,7 @@ let server: ChildProcess | null = null;
 let prisma: PrismaClient | null = null;
 let serverUrl = "";
 let gateway: GatewayInfo | null = null;
+let portal: PortalInfo | null = null;
 let tray: Tray | null = null;
 let trayHintShown = false;
 let quitting = false;
@@ -183,6 +185,11 @@ async function boot() {
     log(`Agent gateway unavailable: ${String(e)}`);
     dialog.showMessageBox({ type: "warning", title: "Computers can't connect", message: "SentinelOS started, but other computers can't connect to it.", detail: String(e instanceof Error ? e.message : e) });
   }
+  try {
+    portal = await startPortal({ dataDir, consolePort: port, encrypt, decrypt, log });
+  } catch (e) {
+    log(`Staff portal unavailable: ${String(e)}`);
+  }
   const serverLog = fs.createWriteStream(path.join(logDir, "server.log"), { flags: "a" });
   server = spawn(process.execPath, [path.join(paths.server, "server.js")], {
     cwd: paths.server,
@@ -197,6 +204,8 @@ async function boot() {
       SENTINEL_DESKTOP: "1",
       SENTINEL_AGENT_URLS: gateway ? gateway.urls.join(",") : "",
       SENTINEL_AGENT_FINGERPRINT: gateway?.fingerprint ?? "",
+      SENTINEL_PORTAL_URL: portal?.url ?? "",
+      SENTINEL_PORTAL_CERT: portal ? Buffer.from(portal.certPem).toString("base64") : "",
       SENTINEL_DATA_KEY: dataKey(),
       COOKIE_SECURE: "false",
       SESSION_TTL_HOURS: "12",
@@ -468,6 +477,7 @@ async function shutdown() {
     /* already gone */
   }
   await gateway?.stop().catch(() => {});
+  await portal?.stop().catch(() => {});
   await prisma?.$disconnect().catch(() => {});
   await pgHandle?.stop();
   log("Stopped cleanly.");

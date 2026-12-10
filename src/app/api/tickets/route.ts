@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { assertSameOrigin, handler, HttpError, parseJson } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { clientIp, requirePermission } from "@/lib/auth/session";
+import { createTicket } from "@/lib/tickets";
 import { idSchema } from "@/lib/validation";
 
 const body = z
@@ -24,7 +25,7 @@ export const POST = handler(async (req: Request) => {
   if (input.deviceId && !(await prisma.device.findUnique({ where: { id: input.deviceId } }))) throw new HttpError(422, "Device not found");
   if (input.assigneeId && !(await prisma.user.findFirst({ where: { id: input.assigneeId, isActive: true } }))) throw new HttpError(422, "Assignee not found");
   if (input.requesterId && !(await prisma.employee.findUnique({ where: { id: input.requesterId } }))) throw new HttpError(422, "Employee not found");
-  const ticket = await prisma.ticket.create({ data: { ...input, deviceId: input.deviceId ?? null, requesterId: input.requesterId ?? null, assigneeId: input.assigneeId ?? null, createdById: user.id } });
+  const ticket = await createTicket({ ...input, createdById: user.id, source: "CONSOLE" });
   await audit({ actor: user, action: "ticket.create", targetType: "Ticket", targetId: ticket.id, deviceId: ticket.deviceId, success: true, ipAddress: await clientIp(), details: { number: ticket.number, title: ticket.title } });
   return NextResponse.json({ ticket }, { status: 201 });
 });

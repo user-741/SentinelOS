@@ -3,6 +3,7 @@ import { changesTextForAlert } from "@/lib/queries/changes";
 import { prisma } from "@/lib/db";
 import { queueOnDevices } from "@/lib/jobs";
 import { nextRun, scheduleOf } from "@/lib/schedule";
+import { createTicket } from "@/lib/tickets";
 import { resolveParameters, type Step } from "@/lib/automation-rules";
 
 type Workflow = Awaited<ReturnType<typeof prisma.automationWorkflow.findFirstOrThrow>>;
@@ -43,14 +44,14 @@ export async function startRun(w: Workflow, trigger: "SCHEDULE" | "ALERT" | "MAN
 
 /** Opens a ticket for an alert a workflow responded to, so a person checks the result. */
 async function ticketForAlert(w: Workflow, a: { id: string; deviceId: string; title: string; description: string; recommendation: string | null; severity: string; type: string; detectedAt: Date }) {
-  const ticket = await prisma.ticket.create({
-    data: {
+  const ticket = await createTicket({
+      source: "AUTOMATION",
+      quiet: true,
       title: a.title,
       description: `${a.description}\n\nSuggested fix: ${a.recommendation ?? "none given"}\n\n${await changesTextForAlert(a)}\n\nOpened by the automation "${w.name}", which also ran its command on this PC. Check the result on the PC's Commands tab.`,
       priority: a.severity === "CRITICAL" ? "HIGH" : "MEDIUM",
       deviceId: a.deviceId,
       createdById: w.createdById,
-    },
   });
   await prisma.alert.update({ where: { id: a.id }, data: { ticketId: ticket.id } });
 }

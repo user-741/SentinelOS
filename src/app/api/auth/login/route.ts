@@ -110,5 +110,6 @@ export const POST = handler(async (req: Request) => {
   await createSession(user.id);
   const recoveryLeft = used.remainingCodes?.length;
   await audit({ actor: user, action: "auth.login", success: true, ipAddress: ip, details: user.totpEnabledAt ? { twoStep: recoveryLeft === undefined ? "app" : "recovery_code", recoveryCodesLeft: recoveryLeft } : undefined });
-  return NextResponse.json({ ok: true, recoveryCodesLeft: recoveryLeft });
+  const isStaff = (await prisma.role.findUnique({ where: { id: user.roleId }, select: { name: true } }))?.name === "STAFF";
+  return NextResponse.json({ ok: true, recoveryCodesLeft: recoveryLeft, portal: isStaff });
 });

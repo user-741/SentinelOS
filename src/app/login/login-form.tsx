@@ -36,7 +36,7 @@ export function LoginForm() {
       }
       creds.current = { email: "", password: "" };
       const left = typeof body.recoveryCodesLeft === "number" ? body.recoveryCodesLeft : null;
-      router.replace(left !== null ? `/settings?recovery=${left}#two-step` : "/");
+      router.replace(body.portal ? "/portal" : left !== null ? `/settings?recovery=${left}#two-step` : "/");
       router.refresh();
     } catch {
       setError("Could not reach the server. Check your connection and try again.");

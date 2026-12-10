@@ -12,6 +12,7 @@ export async function seedBase(prisma: PrismaClient) {
     { name: "ADMIN" as const, description: "Full control, including users, enrollment, destructive actions and audit" },
     { name: "TECHNICIAN" as const, description: "Monitor and troubleshoot devices, run approved diagnostics" },
     { name: "VIEWER" as const, description: "Read-only access to dashboards and inventory" },
+    { name: "STAFF" as const, description: "Staff portal: raise and follow their own tickets" },
   ];
   for (const r of roles) await prisma.role.upsert({ where: { name: r.name }, update: { description: r.description }, create: r });
 

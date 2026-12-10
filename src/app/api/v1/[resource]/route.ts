@@ -70,7 +70,7 @@ const RESOURCES: Record<string, { permission: Permission; list: (p: Page) => Pro
     list: async (p) =>
       (
         await prisma.ticket.findMany({ orderBy: { id: "asc" }, ...page(p), include: { assignee: { select: { name: true } }, requester: { select: { id: true, name: true } }, device: { select: { hostname: true } } } })
-      ).map((t) => ({ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, deviceId: t.deviceId, hostname: t.device?.hostname ?? null, requester: t.requester, assignee: t.assignee?.name ?? null, createdAt: t.createdAt, resolvedAt: t.resolvedAt, closedAt: t.closedAt })),
+      ).map((t) => ({ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority, deviceId: t.deviceId, hostname: t.device?.hostname ?? null, requester: t.requester, assignee: t.assignee?.name ?? null, source: t.source, createdAt: t.createdAt, firstResponseAt: t.firstResponseAt, resolvedAt: t.resolvedAt, closedAt: t.closedAt, responseDueAt: t.responseDueAt, resolveDueAt: t.resolveDueAt, responseBreached: !!t.responseBreachedAt, resolveBreached: !!t.resolveBreachedAt })),
   },
   changes: {
     permission: "devices:view",

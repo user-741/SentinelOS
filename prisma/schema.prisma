@@ -19,6 +19,8 @@ enum RoleName {
   ADMIN
   TECHNICIAN
   VIEWER
+  /// Staff who use the self-service portal: they see and raise only their own tickets.
+  STAFF
 }
 
 model Role {
@@ -48,6 +50,9 @@ model User {
   totpLastStep       Int?
   /// SHA-256 hashes of unused recovery codes.
   recoveryCodeHashes String[]  @default([])
+  /// For STAFF accounts: the employee they are.
+  employeeId         String?   @unique
+  employee           Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -97,6 +102,9 @@ model Employee {
   updatedAt   DateTime @updatedAt
   devices     Device[]
   tickets     Ticket[]
+  account     User?
+  invites     PortalInvite[]
+  comments    TicketComment[]
 
   @@index([department])
 }
@@ -461,27 +469,44 @@ model Ticket {
   requester   Employee?      @relation(fields: [requesterId], references: [id], onDelete: SetNull)
   assigneeId  String?
   assignee    User?          @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  createdById String
-  createdBy   User           @relation("TicketCreator", fields: [createdById], references: [id])
+  createdById String?
+  createdBy   User?          @relation("TicketCreator", fields: [createdById], references: [id])
+  /// Where the ticket came from: CONSOLE, PORTAL, EMAIL, ALERT or AUTOMATION.
+  source      String         @default("CONSOLE")
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   resolvedAt  DateTime?
   closedAt    DateTime?
+  /// SLA: when a technician first replied to the requester or changed the status.
+  firstResponseAt DateTime?
+  responseDueAt   DateTime?
+  resolveDueAt    DateTime?
+  /// While the ticket is waiting on the requester, the clock stops. Set when it started waiting.
+  slaPausedAt     DateTime?
+  responseBreachedAt DateTime?
+  resolveBreachedAt  DateTime?
   comments    TicketComment[]
   alerts      Alert[]
 
   @@index([status, priority])
   @@index([deviceId])
+  @@index([resolveDueAt])
 }
 
 model TicketComment {
   id        String   @id @default(cuid())
   ticketId  String
   ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  authorId  String
-  author    User     @relation(fields: [authorId], references: [id])
+  /// A technician or staff account; empty when the requester replied by email without an account.
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id])
+  /// Set when the requester wrote it (portal or email).
+  requesterId String?
+  requester Employee? @relation(fields: [requesterId], references: [id], onDelete: SetNull)
   body      String
+  /// Internal notes are only for technicians. Replies (false) are shown to and emailed to the requester.
   isInternal Boolean @default(true)
+  viaEmail  Boolean  @default(false)
   createdAt DateTime @default(now())
 
   @@index([ticketId, createdAt])
@@ -759,4 +784,30 @@ model AuditLog {
   @@index([actorId, occurredAt])
   @@index([deviceId, occurredAt])
   @@index([action])
+}
+
+/// A one-time link that lets an employee set their own password for the staff portal.
+model PortalInvite {
+  id          String    @id @default(cuid())
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+}
+
+/// Emails read from the helpdesk mailbox, so each is handled once.
+model InboundEmail {
+  id         String   @id @default(cuid())
+  messageId  String   @unique
+  fromEmail  String
+  subject    String
+  /// ticket_created | comment_added | ignored_unknown_sender | ignored_auto_reply | ignored_loop
+  result     String
+  ticketId   String?
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
 }

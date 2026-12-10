@@ -8,6 +8,13 @@ $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Please run this as administrator.' -ForegroundColor Red; return }
 try { Unregister-ScheduledTask -TaskName 'SentinelOS Agent Watchdog' -Confirm:$false } catch { }
 try { Unregister-ScheduledTask -TaskName 'SentinelOS Agent' -Confirm:$false } catch { }
+# The "Get IT help" shortcut and the staff portal certificate, if the agent added them.
+foreach ($f in @((Join-Path $env:PUBLIC 'Desktop\Get IT help.url'), (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Get IT help.url'))) { if (Test-Path $f) { Remove-Item $f -Force } }
+try {
+  $store = New-Object Security.Cryptography.X509Certificates.X509Store('Root', 'LocalMachine'); $store.Open('ReadWrite')
+  foreach ($c in @($store.Certificates)) { if ($c.Subject -match 'O=SentinelOS staff portal') { $store.Remove($c) } }
+  $store.Close()
+} catch { }
 Set-Location $env:SystemRoot
 Remove-Item -Path $Root -Recurse -Force -ErrorAction SilentlyContinue
 $parent = Join-Path $env:ProgramData 'SentinelOS'

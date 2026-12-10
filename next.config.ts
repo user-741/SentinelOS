@@ -28,7 +28,7 @@ const nextConfig: NextConfig = {
   // The console is reached over loopback or a reverse proxy; Node-level gzip only adds latency and
   // can break streamed page updates.
   compress: false,
-  serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg"],
+  serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg", "imapflow", "mailparser"],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

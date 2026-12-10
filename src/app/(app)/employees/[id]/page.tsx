@@ -16,6 +16,7 @@ import { AccountCheck } from "@/components/account-check";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CheckAccountForm } from "@/app/(app)/directory/check-form";
 import { NewTicketButton } from "@/app/(app)/tickets/ticket-forms";
+import { PortalAccess } from "./portal-access";
 
 export const metadata = { title: "Employee" };
 
@@ -45,6 +46,11 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
     can(user.role, "tickets:manage") ? prisma.device.findMany({ orderBy: { hostname: "asc" }, select: { id: true, hostname: true } }) : [],
     can(user.role, "tickets:manage") ? prisma.user.findMany({ where: { isActive: true, role: { name: { in: ["ADMIN", "TECHNICIAN"] } } }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
+  const [account, invite] = await Promise.all([
+    prisma.user.findUnique({ where: { employeeId: e.id }, select: { isActive: true } }),
+    prisma.portalInvite.findFirst({ where: { employeeId: e.id, usedAt: null, expiresAt: { gt: new Date() } }, select: { id: true } }),
+  ]);
+  const portalState = account?.isActive ? "active" : invite ? "invited" : account ? "off" : "none";
   const pending = checks.some((c) => [c.check, ...c.followUps].some((x) => ["QUEUED", "DISPATCHED", "RUNNING"].includes(x.status)));
 
   return (
@@ -178,6 +184,16 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
               </>
             )}
           </Card>
+          {can(user.role, "employees:manage") && e.isActive && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Staff portal</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <PortalAccess employeeId={e.id} name={e.name} state={portalState} />
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
               <CardTitle>Open alerts</CardTitle>

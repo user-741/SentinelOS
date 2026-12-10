@@ -1,4 +1,4 @@
-export type Role = "ADMIN" | "TECHNICIAN" | "VIEWER";
+export type Role = "ADMIN" | "TECHNICIAN" | "VIEWER" | "STAFF";
 
 /**
  * Permission catalogue. Every privileged route checks one of these.
@@ -34,6 +34,8 @@ export const PERMISSIONS = {
   "notifications:manage": ["ADMIN"],
   "remote:connect": ["ADMIN", "TECHNICIAN"],
   "settings:manage": ["ADMIN"],
+  /** Staff portal: raise and follow your own tickets. Nothing else. */
+  "portal:use": ["STAFF"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

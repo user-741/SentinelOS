@@ -18,4 +18,4 @@ export function agentEndpoint(): AgentEndpoint | null {
 
 export const isDesktopApp = () => process.env.SENTINEL_DESKTOP === "1";
 
-export { APP_VERSION as AGENT_VERSION } from "@/lib/version";
+export { AGENT_VERSION } from "@/lib/agent-version";

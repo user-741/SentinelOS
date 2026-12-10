@@ -109,20 +109,20 @@ export function NewTicketButton({ devices, users, deviceId, employees = [], requ
   );
 }
 
-export function TicketControls({ ticket, users }: { ticket: { id: string; status: string; priority: string; assigneeId: string | null; resolution: string | null }; users: Opt[] }) {
+export function TicketControls({ ticket, users, employees = [] }: { ticket: { id: string; status: string; priority: string; assigneeId: string | null; resolution: string | null; requesterId?: string | null }; users: Opt[]; employees?: Opt[] }) {
   const { refresh } = useRefresh();
   const [error, setError] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
   const [resolution, setResolution] = useState(ticket.resolution ?? "");
 
   // Show the new choice at once; put it back if saving fails.
-  const [shown, setShown] = useState({ status: ticket.status, priority: ticket.priority, assigneeId: ticket.assigneeId ?? "" });
+  const [shown, setShown] = useState({ status: ticket.status, priority: ticket.priority, assigneeId: ticket.assigneeId ?? "", requesterId: ticket.requesterId ?? "" });
   const [saving, setSaving] = useState(false);
   async function update(body: Record<string, unknown>) {
     setError(null);
     setSaving(true);
     const before = shown;
-    setShown((x) => ({ ...x, ...(body as Partial<typeof x>), ...(body.assigneeId === null ? { assigneeId: "" } : {}) }));
+    setShown((x) => ({ ...x, ...(body as Partial<typeof x>), ...(body.assigneeId === null ? { assigneeId: "" } : {}), ...(body.requesterId === null ? { requesterId: "" } : {}) }));
     const r = await apiRequest(`/api/tickets/${ticket.id}`, "PATCH", body);
     if (!r.ok) {
       setShown(before);
@@ -187,6 +187,19 @@ export function TicketControls({ ticket, users }: { ticket: { id: string; status
           ))}
         </Select>
       </div>
+      {employees.length > 0 && (
+        <div className="space-y-1.5">
+          <Label htmlFor="rq">For</Label>
+          <Select id="rq" className="w-full" value={shown.requesterId} disabled={saving} onChange={(e) => update({ requesterId: e.target.value || null })}>
+            <option value="">Nobody yet</option>
+            {employees.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
       <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
         {saving ? "Saving..." : ""}
       </p>
@@ -195,9 +208,10 @@ export function TicketControls({ ticket, users }: { ticket: { id: string; status
   );
 }
 
-export function CommentBox({ ticketId }: { ticketId: string }) {
+export function CommentBox({ ticketId, requesterName }: { ticketId: string; requesterName: string | null }) {
   const { refresh } = useRefresh();
   const [body, setBody] = useState("");
+  const [toRequester, setToRequester] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -206,7 +220,8 @@ export function CommentBox({ ticketId }: { ticketId: string }) {
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
-        const r = await apiRequest(`/api/tickets/${ticketId}/comments`, "POST", { body });
+        setError(null);
+        const r = await apiRequest(`/api/tickets/${ticketId}/comments`, "POST", { body, toRequester });
         if (!r.ok) {
           setBusy(false);
           return setError(r.error);
@@ -216,10 +231,28 @@ export function CommentBox({ ticketId }: { ticketId: string }) {
         setBusy(false);
       }}
     >
-      <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} maxLength={10000} placeholder="Add a note: what you checked, what you changed, what the user said…" className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground" />
+      {requesterName && (
+        <div className="flex rounded-md border bg-surface p-0.5 text-sm" role="radiogroup" aria-label="Who sees this">
+          <button type="button" role="radio" aria-checked={!toRequester} onClick={() => setToRequester(false)} className={!toRequester ? "rounded bg-accent px-3 py-1 font-medium" : "rounded px-3 py-1 text-muted-foreground"}>
+            Internal note
+          </button>
+          <button type="button" role="radio" aria-checked={toRequester} onClick={() => setToRequester(true)} className={toRequester ? "rounded bg-accent px-3 py-1 font-medium" : "rounded px-3 py-1 text-muted-foreground"}>
+            Reply to {requesterName}
+          </button>
+        </div>
+      )}
+      <textarea
+        aria-label={toRequester ? `Reply to ${requesterName}` : "Internal note"}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        rows={3}
+        maxLength={10000}
+        placeholder={toRequester ? `${requesterName} sees this in the portal and gets it by email.` : "Only technicians see this: what you checked, what you changed."}
+        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground"
+      />
       {error && <p className="text-sm text-crit">{error}</p>}
       <Button type="submit" size="sm" disabled={busy || !body.trim()}>
-        Add note
+        {busy ? "Saving..." : toRequester ? "Send reply" : "Add note"}
       </Button>
     </form>
   );

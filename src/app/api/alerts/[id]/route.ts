@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { assertSameOrigin, handler, HttpError, parseJson } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { clientIp, requirePermission } from "@/lib/auth/session";
+import { createTicket } from "@/lib/tickets";
 import { idSchema } from "@/lib/validation";
 
 const body = z
@@ -27,15 +28,15 @@ export const PATCH = handler(async (req: Request, ctx: { params: Promise<{ id: s
 
   let ticketId = alert.ticketId;
   if (input.createTicket && !ticketId) {
-    const ticket = await prisma.ticket.create({
-      data: {
+    const ticket = await createTicket({
+        source: "ALERT",
+        quiet: true,
         title: alert.title,
         description: `${alert.description}\n\nSuggested fix: ${alert.recommendation ?? "none given"}\n\n${await changesTextForAlert(alert)}\n\nCreated from an alert detected ${alert.detectedAt.toLocaleString("en-AU")}.`,
         priority: alert.severity === "CRITICAL" ? "HIGH" : "MEDIUM",
         deviceId: alert.deviceId,
         createdById: user.id,
         assigneeId: input.assigneeId ?? alert.assigneeId ?? user.id,
-      },
     });
     ticketId = ticket.id;
   }

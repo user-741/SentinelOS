@@ -1,0 +1,6 @@
+/**
+ * The agent script's own version (public/agent/agent.ps1, $AgentVersion). Agents update themselves
+ * when this changes, so it only changes when the script does, not with every app release.
+ * tests/agent-version.test.ts keeps the two in step.
+ */
+export const AGENT_VERSION = "0.6.0";

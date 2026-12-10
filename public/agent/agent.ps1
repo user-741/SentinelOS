@@ -15,7 +15,7 @@
 param([switch]$Enroll, [string]$Token, [switch]$Watchdog, [switch]$RegisterTasks)
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '0.5.0'
+$AgentVersion = '0.6.0'
 $Root = Join-Path $env:ProgramData 'SentinelOS\Agent'
 $ConfigFile = Join-Path $Root 'config.json'
 $CredFile = Join-Path $Root 'credential.bin'
@@ -437,8 +437,55 @@ function Get-AgentHealth {
   }
 }
 
+# --- Staff portal ("Get IT help") ------------------------------------------------------------------
+$PortalShortcut = 'Get IT help.url'
+$PortalOrg = 'O=SentinelOS staff portal'
+
+function Get-PortalShortcutPaths {
+  @((Join-Path $env:PUBLIC 'Desktop'), (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs')) | ForEach-Object { Join-Path $_ $PortalShortcut }
+}
+
+# Trusts the console's staff-portal certificate on this PC and adds a "Get IT help" shortcut, or removes
+# both when the setting is off. Only accepts a certificate that can't sign others (not a CA), was made
+# for the portal, and is for web servers, so trusting it can only ever vouch for the portal itself.
+function Sync-Portal($p) {
+  $enabled = [bool]($p -and $p.enabled -and ([string]$p.url) -match '^https://[A-Za-z0-9.-]+(:\d{1,5})?/portal$')
+  $cert = $null
+  if ($enabled -and $p.cert) {
+    try {
+      $pem = [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String([string]$p.cert))
+      $der = [Convert]::FromBase64String(($pem -replace '-----[^-]+-----', '' -replace '\s', ''))
+      $c = New-Object Security.Cryptography.X509Certificates.X509Certificate2(,$der)
+      $bc = $c.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509BasicConstraintsExtension] }
+      $eku = $c.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension] }
+      $serverAuth = $eku -and @($eku.EnhancedKeyUsages | Where-Object { $_.Value -eq '1.3.6.1.5.5.7.3.1' }).Count -gt 0
+      if ($bc -and -not $bc.CertificateAuthority -and $serverAuth -and $c.Subject -match [regex]::Escape($PortalOrg) -and $c.Subject -eq $c.Issuer) { $cert = $c }
+      else { Write-Log 'Ignored a staff portal certificate that did not pass the checks' }
+    } catch { Write-Log "Could not read the staff portal certificate: $($_.Exception.Message)" }
+  }
+  $sig = if ($enabled) { "$($p.url)|$(if ($cert) { $cert.Thumbprint } else { '' })" } else { 'off' }
+  if ($State['portalSig'] -eq $sig) { return }
+  $store = New-Object Security.Cryptography.X509Certificates.X509Store('Root', 'LocalMachine')
+  $store.Open('ReadWrite')
+  try {
+    foreach ($old in @($store.Certificates)) {
+      if ($old.Subject -match [regex]::Escape($PortalOrg) -and (-not $cert -or $old.Thumbprint -ne $cert.Thumbprint)) { $store.Remove($old); Write-Log 'Removed an old staff portal certificate' }
+    }
+    if ($cert -and -not @($store.Certificates | Where-Object { $_.Thumbprint -eq $cert.Thumbprint }).Count) { $store.Add($cert); Write-Log 'Trusted the staff portal certificate' }
+  } finally { $store.Close() }
+  foreach ($file in Get-PortalShortcutPaths) {
+    if ($enabled) {
+      $text = '[InternetShortcut]' + [Environment]::NewLine + 'URL=' + [string]$p.url + [Environment]::NewLine + 'IconIndex=0' + [Environment]::NewLine
+      Set-Content -Path $file -Value $text -Encoding ASCII
+    } elseif (Test-Path $file) { Remove-Item $file -Force }
+  }
+  $State['portalSig'] = $sig
+  Write-Log $(if ($enabled) { "Get IT help shortcut points to $($p.url)" } else { 'Get IT help shortcut removed' })
+}
+
 function Remove-Agent([string]$Reason) {
   Write-Log "Removing agent: $Reason"
+  try { Sync-Portal $null } catch { }
   try { Unregister-ScheduledTask -TaskName $WatchdogTask -Confirm:$false } catch { & schtasks.exe /Delete /TN $WatchdogTask /F 2>&1 | Out-Null }
   try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false } catch { & schtasks.exe /Delete /TN $TaskName /F 2>&1 | Out-Null }
   Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c timeout /t 5 /nobreak >nul & rmdir /s /q `"$Root`"" -WindowStyle Hidden
@@ -506,6 +553,7 @@ try {
   if ($body.inventory) { $State['inventoryAt'] = (Get-Date).ToString('o'); $State['inventoryWanted'] = $false }
   elseif ($r.Body.inventoryWanted) { $State['inventoryWanted'] = $true }
   Save-State
+  try { Sync-Portal $r.Body.portal } catch { Write-Log "Get IT help setup failed: $($_.Exception.Message)" }
   Update-BackgroundJobs $credential
   if ($r.Body.pendingJobs -gt 0) { Invoke-Jobs $credential }
   Update-Agent ([string]$r.Body.latestAgentVersion)
