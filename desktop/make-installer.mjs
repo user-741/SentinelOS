@@ -46,19 +46,32 @@ res.outputResource(pe);
 fs.writeFileSync(exe, Buffer.from(pe.generate()));
 console.log("Set icon and version on SentinelOS.exe");
 
-// Optional code signing. Set SIGN_PFX (path to a .pfx code-signing certificate) and SIGN_PASSWORD.
-// Uses signtool on Windows or osslsigncode elsewhere. Without them the files are unsigned and
-// Windows SmartScreen shows "Windows protected your PC" until the app builds a reputation.
-function sign(file) {
-  if (!process.env.SIGN_PFX) return false;
+// Optional code signing (see CODE_SIGNING.md). Without it the files are unsigned and Windows
+// SmartScreen shows "Windows protected your PC" until the app builds a reputation. Any one of:
+//   SIGN_PFX + SIGN_PASSWORD           a .pfx file (signtool on Windows, osslsigncode elsewhere)
+//   SIGN_THUMBPRINT                    a certificate in the Windows store, such as a USB token or cloud key (Windows)
+//   SIGN_AZURE_DLIB + SIGN_AZURE_JSON  Microsoft Artifact Signing (Windows)
+function signing() {
   const ts = process.env.SIGN_TIMESTAMP_URL ?? "http://timestamp.digicert.com";
-  if (process.platform === "win32")
-    execFileSync("signtool", ["sign", "/f", process.env.SIGN_PFX, "/p", process.env.SIGN_PASSWORD ?? "", "/fd", "sha256", "/tr", ts, "/td", "sha256", file], { stdio: "inherit" });
-  else {
-    const tmp = `${file}.signed`;
-    execFileSync("osslsigncode", ["sign", "-pkcs12", process.env.SIGN_PFX, "-pass", process.env.SIGN_PASSWORD ?? "", "-h", "sha256", "-ts", ts, "-n", "SentinelOS", "-in", file, "-out", tmp], { stdio: "inherit" });
-    fs.renameSync(tmp, file);
+  const base = ["sign", "/fd", "sha256", "/tr", ts, "/td", "sha256", "/d", "SentinelOS"];
+  if (process.env.SIGN_AZURE_DLIB && process.env.SIGN_AZURE_JSON)
+    return { win: ["sign", "/fd", "sha256", "/tr", process.env.SIGN_TIMESTAMP_URL ?? "http://timestamp.acs.microsoft.com", "/td", "sha256", "/d", "SentinelOS", "/dlib", process.env.SIGN_AZURE_DLIB, "/dmdf", process.env.SIGN_AZURE_JSON] };
+  if (process.env.SIGN_THUMBPRINT) {
+    if (!/^[A-Fa-f0-9]{40}$/.test(process.env.SIGN_THUMBPRINT)) throw new Error("SIGN_THUMBPRINT must be the certificate's 40-character SHA-1 thumbprint");
+    return { win: [...base, "/sha1", process.env.SIGN_THUMBPRINT] };
   }
+  if (process.env.SIGN_PFX) return { win: [...base, "/f", process.env.SIGN_PFX, "/p", process.env.SIGN_PASSWORD ?? ""], pfx: process.env.SIGN_PFX, ts };
+  return null;
+}
+function sign(file) {
+  const how = signing();
+  if (!how) return false;
+  if (process.platform === "win32") execFileSync(process.env.SIGNTOOL ?? "signtool", [...how.win, file], { stdio: "inherit" });
+  else if (how.pfx) {
+    const tmp = `${file}.signed`;
+    execFileSync("osslsigncode", ["sign", "-pkcs12", how.pfx, "-pass", process.env.SIGN_PASSWORD ?? "", "-h", "sha256", "-ts", how.ts, "-n", "SentinelOS", "-in", file, "-out", tmp], { stdio: "inherit" });
+    fs.renameSync(tmp, file);
+  } else throw new Error("Signing with SIGN_THUMBPRINT or Artifact Signing needs Windows (signtool)");
   console.log(`Signed ${path.basename(file)}`);
   return true;
 }
@@ -74,5 +87,5 @@ const makensis = nsis.path;
 const license = path.join(here, "..", "LICENSE");
 const args = [`-DVERSION=${version}`, `-DSRC=${src}`, `-DOUT=${out}`, `-DICON=${icon}`, `-DLICENSE_FILE=${license}`, "-V2", path.join(here, "installer", "sentinelos.nsi")];
 execFileSync(makensis, args, { stdio: "inherit", env: { ...process.env, ...(nsis.env ?? {}) } });
-if (!sign(out)) console.log("Not signed (set SIGN_PFX and SIGN_PASSWORD to sign).");
+if (!sign(out)) console.log("Not signed. See CODE_SIGNING.md to sign the app and installer.");
 console.log(`Built ${path.relative(process.cwd(), out)} (${(fs.statSync(out).size / 1024 / 1024).toFixed(0)} MB)`);
