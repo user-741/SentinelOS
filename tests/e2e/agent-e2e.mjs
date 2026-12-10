@@ -63,7 +63,7 @@ async function main() {
   // 2. Gateway: serves agent scripts, hides the console
   const script = await gatewayReq("GET", "/agent/install.ps1", { fingerprint });
   check("gateway serves install.ps1 over pinned HTTPS", script.status === 200 && script.text.includes("SentinelOS Agent installer"));
-  check("gateway serves agent.ps1", (await gatewayReq("GET", "/agent/agent.ps1", { fingerprint })).text.includes("$AgentVersion = '0.4.0'"));
+  check("gateway serves agent.ps1", (await gatewayReq("GET", "/agent/agent.ps1", { fingerprint })).text.includes("$AgentVersion = '0.5.0'"));
   check("gateway does not expose the console sign-in", (await gatewayReq("POST", "/api/auth/login", { body: {}, fingerprint })).status === 404);
   check("gateway does not expose console pages", (await gatewayReq("GET", "/", { fingerprint })).status === 404);
   let pinRejected = false;

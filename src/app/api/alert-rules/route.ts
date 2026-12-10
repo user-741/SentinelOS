@@ -6,13 +6,23 @@ import { audit } from "@/lib/audit";
 import { clientIp, requirePermission } from "@/lib/auth/session";
 import { clearAlertRuleCache } from "@/lib/alerts";
 
-const LIMITS: Record<string, [number, number]> = { HIGH_CPU: [50, 100], HIGH_MEMORY: [50, 100], LOW_DISK: [1, 50], DEVICE_OFFLINE: [2, 60], SERVICE_STOPPED: [1, 1] };
+const LIMITS: Record<string, [number, number]> = {
+  HIGH_CPU: [50, 100],
+  HIGH_MEMORY: [50, 100],
+  LOW_DISK: [1, 50],
+  DEVICE_OFFLINE: [2, 60],
+  SERVICE_STOPPED: [1, 1],
+  DEFENDER_THREAT: [1, 1],
+  SECURITY_OFF: [1, 1],
+  AGENT_PROBLEM: [1, 1],
+  REMOTE_TOOL: [1, 1],
+};
 
 const body = z
   .object({
     rules: z.array(
       z.object({
-        type: z.enum(["HIGH_CPU", "HIGH_MEMORY", "LOW_DISK", "DEVICE_OFFLINE", "SERVICE_STOPPED"]),
+        type: z.enum(["HIGH_CPU", "HIGH_MEMORY", "LOW_DISK", "DEVICE_OFFLINE", "SERVICE_STOPPED", "DEFENDER_THREAT", "SECURITY_OFF", "AGENT_PROBLEM", "REMOTE_TOOL"]),
         enabled: z.boolean(),
         threshold: z.coerce.number(),
         durationSec: z.coerce.number().int().min(0).max(3600),

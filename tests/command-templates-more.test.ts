@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { COMMAND_TEMPLATES } from "../prisma/command-templates";
-import { MORE_TEMPLATES } from "../prisma/command-templates-more";
+import { MORE_TEMPLATES as MORE_ONLY } from "../prisma/command-templates-more";
+import { FIX_TEMPLATES } from "../prisma/command-templates-fixes";
+
+const MORE_TEMPLATES = [...MORE_ONLY, ...FIX_TEMPLATES];
 
 const ALL = [...COMMAND_TEMPLATES, ...MORE_TEMPLATES];
 const BACKGROUND = 300;
@@ -54,9 +57,33 @@ describe("approved commands (all)", () => {
   });
 });
 
+describe("fixes verify their result", () => {
+  it("every fix prints a result and its checks", () => {
+    for (const t of FIX_TEMPLATES) if (t.key.startsWith("fix-") || (t.key.startsWith("ad-") && t.key !== "ad-check-account") || t.key === "repair-agent") expect(t.script, t.key).toMatch(/Out-Result|result = /);
+  });
+  it("account actions never set or reveal passwords", () => {
+    for (const t of FIX_TEMPLATES) if (t.key.startsWith("ad-")) {
+      expect(t.script).not.toMatch(/Set-ADAccountPassword|ConvertTo-SecureString|-NewPassword/);
+      expect(t.parameters.every((p) => p.name === "Username")).toBe(true);
+    }
+  });
+  it("disabling accounts and removing updates are administrator-only", () => {
+    for (const k of ["ad-disable-account", "uninstall-windows-update"]) expect(FIX_TEMPLATES.find((t) => t.key === k)!.risk).toBe("DESTRUCTIVE");
+  });
+  it("the network fix never releases a working connection", () => {
+    const s = FIX_TEMPLATES.find((t) => t.key === "fix-network")!.script;
+    expect(s).not.toContain("/release");
+    expect(s.indexOf("'no_problem'")).toBeLessThan(s.indexOf("ipconfig.exe /renew"));
+  });
+});
+
 describe("specific commands", () => {
   const get = (k: string) => MORE_TEMPLATES.find((t) => t.key === k)!;
   it("Windows updates never include feature upgrades", () => expect(get("install-windows-updates").script).toContain("$cats -contains 'Upgrades') { continue }"));
+  it("Windows updates make a restore point first", () => {
+    const s = get("install-windows-updates").script;
+    expect(s.indexOf("Checkpoint-Computer")).toBeLessThan(s.indexOf("CreateUpdateInstaller"));
+  });
   it("MSI installs check the SHA-256 before running anything", () => {
     const s = get("install-msi").script;
     expect(s.indexOf("Get-FileHash")).toBeLessThan(s.indexOf("msiexec.exe"));

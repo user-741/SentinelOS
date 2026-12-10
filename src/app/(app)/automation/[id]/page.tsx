@@ -32,7 +32,7 @@ export default async function AutomationDetail({ params }: { params: Promise<{ i
       <Link href="/automation" className="mb-3 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
         <ChevronLeft className="size-3.5" /> All automations
       </Link>
-      <PageHeader title={w.name} description={`${when}. Created by ${w.createdBy.name} ${relativeTime(w.createdAt)}.${w.isEnabled ? "" : " Turned off."}`} />
+      <PageHeader title={w.name} description={`${when}${w.createTicket ? ", and opens a ticket" : ""}. Created by ${w.createdBy.name} ${relativeTime(w.createdAt)}.${w.isEnabled ? "" : " Turned off."}`} />
       <Card>
         <CardHeader>
           <CardTitle>Runs</CardTitle>

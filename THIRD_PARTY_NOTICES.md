@@ -24,6 +24,7 @@ as `LICENSES.chromium.html` next to the program.
 | selfsigned, node-forge | MIT / BSD-3-Clause | Generating the agent gateway's certificate |
 | qrcode, dijkstrajs, pngjs | MIT | QR code for setting up two-step sign-in |
 | nodemailer | MIT-0 | Sending email notifications |
+| caniuse-lite | CC-BY-4.0 | Browser support data used by Next.js. Data by the Can I Use project (caniuse.com), licensed under CC BY 4.0 |
 | class-variance-authority, clsx, tailwind-merge | Apache-2.0 / MIT / MIT | Styling utilities |
 
 PostgreSQL License: Portions Copyright (c) 1996-2025, The PostgreSQL Global Development

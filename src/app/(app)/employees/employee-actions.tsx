@@ -7,7 +7,7 @@ import { Button, Input, Label } from "@/components/ui/primitives";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { apiRequest } from "@/lib/client-api";
 
-type Emp = { id: string; name: string; email: string; department: string; jobTitle: string; isActive: boolean };
+type Emp = { id: string; name: string; email: string; department: string; jobTitle: string; isActive: boolean; adUsername?: string | null };
 
 function EmployeeForm({ initial, onSaved }: { initial?: Emp; onSaved: () => void }) {
   const [error, setError] = useState<string | null>(null);
@@ -16,7 +16,7 @@ function EmployeeForm({ initial, onSaved }: { initial?: Emp; onSaved: () => void
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const body = { name: f.get("name"), email: f.get("email"), department: f.get("department"), jobTitle: f.get("jobTitle") };
+    const body = { name: f.get("name"), email: f.get("email"), department: f.get("department"), jobTitle: f.get("jobTitle"), adUsername: f.get("adUsername") ?? "" };
     setBusy(true);
     setError(null);
     const r = initial ? await apiRequest(`/api/employees/${initial.id}`, "PATCH", body) : await apiRequest("/api/employees", "POST", body);
@@ -40,6 +40,11 @@ function EmployeeForm({ initial, onSaved }: { initial?: Emp; onSaved: () => void
           <Input id={`emp-${k}`} name={k} type={type} required defaultValue={initial?.[k]} maxLength={k === "email" ? 254 : 120} />
         </div>
       ))}
+      <div className="space-y-1.5">
+        <Label htmlFor="emp-adUsername">Windows sign-in name (optional)</Label>
+        <Input id="emp-adUsername" name="adUsername" defaultValue={initial?.adUsername ?? ""} maxLength={64} placeholder="jsmith" className="font-mono" />
+        <p className="text-xs text-muted-foreground">Their Active Directory user name, to check their account from their profile.</p>
+      </div>
       {error && <p className="text-sm text-crit">{error}</p>}
       <Button type="submit" disabled={busy}>
         {initial ? "Save changes" : "Add employee"}

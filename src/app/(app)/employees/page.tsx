@@ -62,7 +62,9 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
               {employees.map((e) => (
                 <tr key={e.id} className="hover:bg-accent/40">
                   <Td className="font-medium">
-                    {e.name}
+                    <Link href={`/employees/${e.id}`} className="hover:text-primary">
+                      {e.name}
+                    </Link>
                   </Td>
                   <Td className="text-muted-foreground">{e.email}</Td>
                   <Td>{e.department}</Td>

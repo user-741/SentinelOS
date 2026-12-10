@@ -3,6 +3,7 @@
  * PowerShell command allowlist. Idempotent. Used by the CLI seed and the desktop app.
  */
 import { MORE_TEMPLATES } from "./command-templates-more";
+import { FIX_TEMPLATES } from "./command-templates-fixes";
 import type { PrismaClient } from "../src/generated/prisma/client.ts";
 import { COMMAND_TEMPLATES } from "./command-templates.ts";
 
@@ -21,10 +22,14 @@ export async function seedBase(prisma: PrismaClient) {
     { type: "DEVICE_OFFLINE" as const, threshold: 3, durationSec: 0, severity: "WARNING" as const },
     { type: "SERVICE_STOPPED" as const, threshold: 1, durationSec: 60, severity: "CRITICAL" as const },
     { type: "AGENT_SILENT" as const, threshold: 10, durationSec: 0, severity: "WARNING" as const },
+    { type: "DEFENDER_THREAT" as const, threshold: 1, durationSec: 0, severity: "CRITICAL" as const },
+    { type: "SECURITY_OFF" as const, threshold: 1, durationSec: 0, severity: "CRITICAL" as const },
+    { type: "AGENT_PROBLEM" as const, threshold: 1, durationSec: 0, severity: "WARNING" as const },
+    { type: "REMOTE_TOOL" as const, threshold: 1, durationSec: 0, severity: "WARNING" as const },
   ];
   for (const r of rules) await prisma.alertRule.upsert({ where: { type: r.type }, update: {}, create: r });
 
-  for (const t of [...COMMAND_TEMPLATES, ...MORE_TEMPLATES]) {
+  for (const t of [...COMMAND_TEMPLATES, ...MORE_TEMPLATES, ...FIX_TEMPLATES]) {
     await prisma.commandTemplate.upsert({ where: { key: t.key }, update: { ...t, parameters: t.parameters }, create: { ...t, parameters: t.parameters } });
   }
 

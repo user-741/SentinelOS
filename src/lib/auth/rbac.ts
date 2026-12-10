@@ -33,6 +33,7 @@ export const PERMISSIONS = {
   "automation:manage": ["ADMIN"],
   "notifications:manage": ["ADMIN"],
   "remote:connect": ["ADMIN", "TECHNICIAN"],
+  "settings:manage": ["ADMIN"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

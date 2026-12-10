@@ -2,9 +2,10 @@ import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { HttpError } from "@/lib/api";
-import { evaluateDeviceAlerts } from "@/lib/alerts";
+import { evaluateDeviceAlerts, evaluateSecurityAlerts } from "@/lib/alerts";
 import { diffApps, diffFacts, diffPosture, diffServices, MAX_CHANGES_PER_CHECKIN, type Change, type DeviceFacts } from "@/lib/changes";
 import type { PostureReport } from "@/lib/posture";
+import type { AgentHealth } from "@/lib/security";
 import { CRITICAL_SERVICES, mapServiceState, parseInstallDate, type Inventory } from "@/lib/agent-schema";
 import type { z } from "zod";
 import type { factsSchema, metricsSchema } from "@/lib/agent-schema";
@@ -57,7 +58,7 @@ export function deviceFieldsFromFacts(f: Facts) {
 
 type KnownDevice = { id: string; hostname: string; lastSeenAt?: Date | null; posture?: unknown } & DeviceFacts;
 
-export async function recordCheckin(device: KnownDevice, agentVersion: string, facts: Facts, metrics: Metrics, inventory?: Inventory, posture?: unknown) {
+export async function recordCheckin(device: KnownDevice, agentVersion: string, facts: Facts, metrics: Metrics, inventory?: Inventory, posture?: unknown, agentHealth?: AgentHealth) {
   const now = new Date();
   // Compare with what this device reported last time. A device's first check-in is the baseline.
   const changes: Change[] = [];
@@ -70,7 +71,7 @@ export async function recordCheckin(device: KnownDevice, agentVersion: string, f
   // transaction has to wait for a free connection to start, while single queries simply queue.
   await prisma.device.update({
     where: { id: device.id },
-    data: { ...deviceFieldsFromFacts(facts), agentVersion, lastSeenAt: now, ...(posture !== undefined ? { posture: posture as never, postureAt: now } : {}) },
+    data: { ...deviceFieldsFromFacts(facts), agentVersion, lastSeenAt: now, ...(posture !== undefined ? { posture: posture as never, postureAt: now } : {}), ...(agentHealth ? { agentHealth: agentHealth as never } : {}) },
   });
   await prisma.deviceHeartbeat.create({ data: { deviceId: device.id, receivedAt: now, agentVersion, uptimeSec: facts.uptimeSec ?? null } });
   await prisma.deviceMetric.create({
@@ -93,6 +94,14 @@ export async function recordCheckin(device: KnownDevice, agentVersion: string, f
       data: changes.slice(0, MAX_CHANGES_PER_CHECKIN).map((c) => ({ deviceId: device.id, detectedAt: now, category: c.category, kind: c.kind, subject: c.subject.slice(0, 300), before: c.before?.slice(0, 300) ?? null, after: c.after?.slice(0, 300) ?? null })),
     });
   await evaluateDeviceAlerts(prisma, device.id, facts.hostname);
+  const approved = inventory?.applications ? ((await prisma.appSetting.findUnique({ where: { key: "approvedRemoteTools" } }))?.value as string[] | undefined) ?? [] : [];
+  await evaluateSecurityAlerts(prisma, device.id, facts.hostname, {
+    posture: posture as PostureReport | undefined,
+    agentHealth,
+    agentVersion,
+    appNames: inventory?.applications?.map((a) => a.name),
+    approvedTools: approved,
+  });
 }
 
 /**

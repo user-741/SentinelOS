@@ -61,6 +61,7 @@ model User {
   commandExecutions  CommandExecution[]
   assignedAlerts     Alert[]           @relation("AlertAssignee")
   workflows          AutomationWorkflow[]
+  apiTokens          ApiToken[]
   packages           SoftwarePackage[]
   deployments        Deployment[]
 }
@@ -90,9 +91,12 @@ model Employee {
   department  String
   jobTitle    String
   isActive    Boolean  @default(true)
+  /// Their Windows / Active Directory sign-in name (sAMAccountName), to check their account.
+  adUsername  String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   devices     Device[]
+  tickets     Ticket[]
 
   @@index([department])
 }
@@ -171,6 +175,8 @@ model Device {
   inventoryRequestedAt DateTime?
   /// Last successful Windows Update scan.
   updatesScannedAt DateTime?
+  /// The agent's own health report (errors, run time, watchdog, repairs), sent every check-in.
+  agentHealth      Json?
 
   @@index([status])
   @@index([lastSeenAt])
@@ -374,6 +380,10 @@ enum AlertType {
   LOW_DISK
   DEVICE_OFFLINE
   SERVICE_STOPPED
+  DEFENDER_THREAT
+  SECURITY_OFF
+  AGENT_PROBLEM
+  REMOTE_TOOL
   AGENT_SILENT
   NETWORK
   DNS
@@ -446,6 +456,9 @@ model Ticket {
   resolution  String?
   deviceId    String?
   device      Device?        @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  /// The employee the ticket is for.
+  requesterId String?
+  requester   Employee?      @relation(fields: [requesterId], references: [id], onDelete: SetNull)
   assigneeId  String?
   assignee    User?          @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   createdById String
@@ -592,6 +605,8 @@ model AutomationWorkflow {
   cooldownMinutes Int  @default(60)
   /// Alerts detected after this time have been considered (ALERT trigger).
   alertCursor DateTime?
+  /// ALERT trigger: also open a helpdesk ticket for the alert.
+  createTicket Boolean @default(false)
   /// ALL | GROUP | TAG | DEVICES
   targetKind  String   @default("ALL")
   targetGroupId String?
@@ -696,6 +711,23 @@ model NotificationChannel {
   lastError      String?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
+}
+
+/// Read-only API access for reports and integrations. Only a SHA-256 hash of the token is stored.
+model ApiToken {
+  id         String    @id @default(cuid())
+  name       String
+  /// First characters of the token, shown so people can tell tokens apart.
+  prefix     String
+  tokenHash  String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime?
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
 }
 
 /// Small key/value settings (for example the SMTP server). Secrets inside are encrypted.

@@ -1,5 +1,14 @@
 SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and run it.
 
+**What's new in 0.5.0**
+- **Troubleshoot:** a tab on every PC with fixes for websites not loading, no internet, stuck printing, broken Windows Update, a wrong clock, damaged system files and a full disk. Each fix checks before and after, so you can see it worked.
+- **Security Centre:** works with Microsoft Defender. Threats it couldn't deal with, protection or the firewall turned off, unexpected administrators, and unapproved remote access tools like AnyDesk, all on one page. Scan or update Defender on many PCs at once.
+- **Active Directory:** find out why someone can't sign in, in plain words, and unlock, enable or disable the account. SentinelOS never handles passwords or domain credentials.
+- **Employee pages:** each person's PCs, tickets, alerts, recent changes and Windows account together.
+- **API:** read-only access to devices, alerts, tickets, changes, updates, software and employees with tokens from Settings.
+- **Agent recovery:** a watchdog task repairs the agent if it's turned off, deleted or stuck, and each PC shows the agent's health.
+- Automatic backups every 6 hours, a password reset for administrators from the Help menu, automations that open a ticket, a restore point before Windows updates install, and an in-app notice when a new version is out.
+
 **What's new in 0.4.0**
 - **Windows updates:** see which PCs are missing updates and install them on one PC or many, with an optional restart after a 10-minute warning.
 - **Software deployment:** install or remove apps on many PCs from an app library (winget packages, or MSI files checked by SHA-256).

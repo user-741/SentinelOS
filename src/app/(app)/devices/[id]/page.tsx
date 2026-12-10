@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { agentProblems, threatHandled, THREAT_STATUS, unusualAdmins, type AgentHealth } from "@/lib/security";
+import { FixButton } from "./fix-button";
+import { FIXES_FOR_ALERT, parseFixResult, RESULT_TEXT, showValue, TROUBLESHOOT_KEYS } from "@/lib/fix-result";
 import { RemoteDesktopButton } from "./remote-desktop";
 import { rdpState } from "@/lib/rdp";
 import { DeviceUpdateButtons } from "@/app/(app)/updates/update-actions";
@@ -28,6 +31,7 @@ const TABS = [
   ["overview", "Overview"],
   ["security", "Security"],
   ["alerts", "Alerts"],
+  ["troubleshoot", "Troubleshoot"],
   ["changes", "Changes"],
   ["commands", "Commands"],
   ["performance", "Performance"],
@@ -147,6 +151,13 @@ export default async function DevicePage({ params, searchParams }: Props) {
             </Card>
           </div>
           <div className="space-y-3">
+            <AgentHealthCard
+              health={device.agentHealth as AgentHealth | null}
+              version={device.agentVersion}
+              lastSeenAt={device.lastSeenAt}
+              offline={status === "OFFLINE"}
+              troubleshootHref={tabHref("troubleshoot")}
+            />
             <Card>
               <CardHeader>
                 <CardTitle>Summary</CardTitle>
@@ -223,11 +234,13 @@ export default async function DevicePage({ params, searchParams }: Props) {
       {tab === "security" && (
         <div className="space-y-4">
           <PostureTab posture={device.posture as PostureReport | null} reportedAt={device.postureAt} />
+          <ThreatsAndAdmins posture={device.posture as PostureReport | null} />
           <UpdatesSection id={id} scannedAt={device.updatesScannedAt} canRun={can(user.role, "commands:execute")} />
         </div>
       )}
       {tab === "events" && <SecurityTab id={id} />}
       {tab === "alerts" && <AlertsTab id={id} canManage={can(user.role, "alerts:manage")} />}
+      {tab === "troubleshoot" && <TroubleshootTab id={id} canRun={can(user.role, "commands:execute")} canDestructive={can(user.role, "commands:destructive")} />}
       {tab === "changes" && <ChangesTab id={id} category={sp.category} before={sp.before} canExport={can(user.role, "reports:export")} />}
       {tab === "commands" &&
         (can(user.role, "commands:view") ? (
@@ -577,6 +590,226 @@ async function AlertsTab({ id, canManage }: { id: string; canManage: boolean }) 
         </div>
       )}
     </Card>
+  );
+}
+
+function ThreatsAndAdmins({ posture }: { posture: PostureReport | null }) {
+  if (!posture) return null;
+  const threats = posture.threats ?? [];
+  const admins = posture.localAdmins ?? [];
+  const unusual = new Set(unusualAdmins(admins));
+  return (
+    <div className="grid gap-3 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle>Microsoft Defender detections (30 days)</CardTitle>
+        </CardHeader>
+        {threats.length === 0 ? (
+          <p className="px-4 pb-4 text-sm text-muted-foreground">Nothing found.</p>
+        ) : (
+          <ul className="divide-y">
+            {threats.map((t, i) => (
+              <li key={`${t.id}-${i}`} className="px-4 py-2.5 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{t.name || "Unknown threat"}</span>
+                  <Badge tone={threatHandled(t.status) ? "ok" : "crit"}>{THREAT_STATUS[t.status ?? 0] ?? "Unknown"}</Badge>
+                  <span className="text-xs text-muted-foreground">{t.detectedAt ? relativeTime(new Date(t.detectedAt)) : ""}</span>
+                </div>
+                {t.resources?.[0] && <div className="truncate font-mono text-xs text-muted-foreground">{t.resources[0]}</div>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Local administrators</CardTitle>
+          {posture.directory?.joined ? <Badge>Domain: {posture.directory.domain}</Badge> : posture.directory?.joined === false ? <Badge>Not on a domain</Badge> : null}
+        </CardHeader>
+        {admins.length === 0 ? (
+          <p className="px-4 pb-4 text-sm text-muted-foreground">Not reported yet.</p>
+        ) : (
+          <ul className="divide-y">
+            {admins.map((a) => (
+              <li key={a.name} className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
+                <span className="font-mono text-xs">{a.name}</span>
+                {unusual.has(a.name ?? "") ? <Badge tone="warn">Review</Badge> : <Badge>Expected</Badge>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function AgentHealthCard({ health, version, lastSeenAt, offline, troubleshootHref }: { health: AgentHealth | null; version: string | null; lastSeenAt: Date | null; offline: boolean; troubleshootHref: string }) {
+  const problems = agentProblems(health, version);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Agent health</CardTitle>
+        {offline ? <Badge tone="crit">Not reporting</Badge> : problems.length ? <Badge tone="warn">Needs attention</Badge> : health ? <Badge tone="ok">Healthy</Badge> : <Badge>No report yet</Badge>}
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        {offline ? (
+          <>
+            <p>The agent hasn&apos;t checked in since {lastSeenAt ? relativeTime(lastSeenAt) : "it was installed"}.</p>
+            <ol className="list-decimal space-y-0.5 pl-5 text-xs text-muted-foreground">
+              <li>Check the PC is on and connected to the network.</li>
+              <li>If it is, its watchdog restarts the agent within 30 minutes.</li>
+              <li>Still nothing? Reinstall with Add device on that PC. It reconnects to this record and keeps its history.</li>
+            </ol>
+          </>
+        ) : problems.length ? (
+          <>
+            <ul className="list-disc space-y-0.5 pl-5">
+              {problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+            <Link href={troubleshootHref} className="text-xs text-primary underline underline-offset-2">
+              Repair the agent
+            </Link>
+          </>
+        ) : null}
+        {health && (
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+            <dt className="text-muted-foreground">Version</dt>
+            <dd>{version ?? "-"}</dd>
+            <dt className="text-muted-foreground">Each run takes</dt>
+            <dd>{health.lastRunMs ? `${(health.lastRunMs / 1000).toFixed(1)} s` : "-"}</dd>
+            <dt className="text-muted-foreground">Failed runs (24 h)</dt>
+            <dd>{health.errors24h ?? 0}</dd>
+            <dt className="text-muted-foreground">Watchdog</dt>
+            <dd>{health.watchdogTask === true ? "In place" : health.watchdogTask === false ? "Missing" : "-"}</dd>
+            <dt className="text-muted-foreground">Self-repairs (24 h)</dt>
+            <dd>{health.repairs?.length ?? 0}</dd>
+          </dl>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+async function TroubleshootTab({ id, canRun, canDestructive }: { id: string; canRun: boolean; canDestructive: boolean }) {
+  const [templates, runs, openAlerts] = await Promise.all([
+    prisma.commandTemplate.findMany({ where: { key: { in: TROUBLESHOOT_KEYS }, isEnabled: true }, select: { key: true, name: true, description: true, risk: true, requiresConfirmation: true, timeoutSec: true } }),
+    prisma.commandExecution.findMany({
+      where: { deviceId: id, template: { key: { in: TROUBLESHOOT_KEYS } } },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+      select: { id: true, status: true, stdout: true, stderr: true, createdAt: true, completedAt: true, template: { select: { key: true } }, requestedBy: { select: { name: true } } },
+    }),
+    prisma.alert.findMany({ where: { deviceId: id, status: { not: "RESOLVED" } }, select: { type: true, title: true } }),
+  ]);
+  const latest = new Map<string, (typeof runs)[number]>();
+  for (const r of runs) if (!latest.has(r.template.key)) latest.set(r.template.key, r);
+  const suggested = new Map<string, string>();
+  for (const a of openAlerts) for (const k of FIXES_FOR_ALERT[a.type] ?? []) if (!suggested.has(k)) suggested.set(k, a.title);
+  const ordered = TROUBLESHOOT_KEYS.map((k) => templates.find((t) => t.key === k)).filter((t): t is (typeof templates)[number] => !!t).sort((a, b) => Number(suggested.has(b.key)) - Number(suggested.has(a.key)));
+  const anyRunning = runs.some((r) => ["QUEUED", "DISPATCHED", "RUNNING"].includes(r.status));
+  return (
+    <div className="space-y-3">
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>Diagnose, fix, verify</CardTitle>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Each fix checks the problem, makes the change, then checks again. A fix only shows as fixed when the checks afterwards pass. Long ones run in the background.
+            </p>
+          </div>
+          {anyRunning && <AutoRefresh seconds={10} generatedAt={new Date().toISOString()} />}
+        </CardHeader>
+      </Card>
+      {ordered.map((t) => {
+        const run = latest.get(t.key);
+        const pending = run && ["QUEUED", "DISPATCHED", "RUNNING"].includes(run.status);
+        const res = run && run.status === "SUCCEEDED" ? parseFixResult(run.stdout) : null;
+        const allowed = canRun && (t.risk !== "DESTRUCTIVE" || canDestructive);
+        return (
+          <Card key={t.key}>
+            <div className="flex flex-wrap items-start gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium">{t.name}</span>
+                  {suggested.has(t.key) && <Badge tone="warn">Suggested for: {suggested.get(t.key)}</Badge>}
+                  {t.risk === "READ_ONLY" ? <Badge>Changes nothing</Badge> : null}
+                  {t.timeoutSec >= 300 && <Badge>Runs in the background</Badge>}
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">{t.description}</p>
+              </div>
+              {allowed && <FixButton deviceId={id} templateKey={t.key} name={t.name} confirmText={t.requiresConfirmation ? t.description : undefined} label={run ? "Run again" : "Run"} />}
+            </div>
+            {run && (
+              <div className="border-t px-4 py-3 text-sm">
+                <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  {pending ? (
+                    <Badge tone="info">{run.status === "QUEUED" ? "Waiting for the PC" : "Running"}</Badge>
+                  ) : res ? (
+                    <Badge tone={RESULT_TEXT[res.result].tone}>{RESULT_TEXT[res.result].label}</Badge>
+                  ) : (
+                    <Badge tone={run.status === "SUCCEEDED" ? "ok" : "crit"}>{run.status === "SUCCEEDED" ? "Done" : enumLabel(run.status)}</Badge>
+                  )}
+                  <span>
+                    {run.requestedBy.name}, {relativeTime(run.completedAt ?? run.createdAt)}
+                  </span>
+                </div>
+                {res?.summary && <p>{res.summary}</p>}
+                {!res && !pending && run.status !== "SUCCEEDED" && <p className="text-xs text-crit">{(run.stderr ?? "").split(/\r?\n/).find((l) => l.trim()) ?? "It didn't finish."}</p>}
+                {res && res.checks.length > 0 && (
+                  <table className="mt-2 w-full max-w-xl text-xs">
+                    <thead>
+                      <tr className="text-left text-muted-foreground">
+                        <th className="py-1 font-medium">Check</th>
+                        <th className="py-1 font-medium">Before</th>
+                        <th className="py-1 font-medium">After</th>
+                        <th className="py-1 font-medium">Result</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {res.checks.map((c) => (
+                        <tr key={c.name} className="border-t">
+                          <td className="py-1 pr-3">{c.name}</td>
+                          <td className="py-1 pr-3 tabular">{showValue(c.before)}</td>
+                          <td className="py-1 pr-3 tabular">{showValue(c.after)}</td>
+                          <td className="py-1">{c.ok === null ? "-" : c.ok ? <span className="text-ok">Pass</span> : <span className="text-crit">Fail</span>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {res && Array.isArray(res.extra.folders) && (
+                  <ul className="mt-2 space-y-0.5 text-xs">
+                    {(res.extra.folders as { path: string; gb: number }[]).slice(0, 10).map((f) => (
+                      <li key={f.path} className="flex justify-between gap-4 font-mono">
+                        <span className="truncate">{f.path}</span>
+                        <span className="shrink-0">{f.gb} GB</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {res && Array.isArray(res.extra.groups) && (
+                  <ul className="mt-2 space-y-1 text-xs">
+                    {(res.extra.groups as { log: string; source: string; eventId: number; count: number; example: string }[]).slice(0, 10).map((g) => (
+                      <li key={`${g.log}-${g.source}-${g.eventId}`}>
+                        <span className="font-medium">
+                          {g.source} {g.eventId}
+                        </span>{" "}
+                        <span className="text-muted-foreground">
+                          ({g.log}, {g.count}x)
+                        </span>
+                        : {g.example}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </Card>
+        );
+      })}
+    </div>
   );
 }
 

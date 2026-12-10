@@ -1,4 +1,5 @@
 import "server-only";
+import { changesTextForAlert } from "@/lib/queries/changes";
 import { prisma } from "@/lib/db";
 import { queueOnDevices } from "@/lib/jobs";
 import { nextRun, scheduleOf } from "@/lib/schedule";
@@ -40,6 +41,20 @@ export async function startRun(w: Workflow, trigger: "SCHEDULE" | "ALERT" | "MAN
   }
 }
 
+/** Opens a ticket for an alert a workflow responded to, so a person checks the result. */
+async function ticketForAlert(w: Workflow, a: { id: string; deviceId: string; title: string; description: string; recommendation: string | null; severity: string; type: string; detectedAt: Date }) {
+  const ticket = await prisma.ticket.create({
+    data: {
+      title: a.title,
+      description: `${a.description}\n\nSuggested fix: ${a.recommendation ?? "none given"}\n\n${await changesTextForAlert(a)}\n\nOpened by the automation "${w.name}", which also ran its command on this PC. Check the result on the PC's Commands tab.`,
+      priority: a.severity === "CRITICAL" ? "HIGH" : "MEDIUM",
+      deviceId: a.deviceId,
+      createdById: w.createdById,
+    },
+  });
+  await prisma.alert.update({ where: { id: a.id }, data: { ticketId: ticket.id } });
+}
+
 /** Runs scheduled workflows that are due. Called every 30 seconds. */
 export async function tickSchedules(now = new Date()) {
   const due = await prisma.automationWorkflow.findMany({ where: { isEnabled: true, trigger: "SCHEDULE", nextRunAt: { lte: now } } });
@@ -63,7 +78,7 @@ export async function tickAlertTriggers(now = new Date()) {
       where: { type: w.alertType!, detectedAt: { gt: since, lte: now }, status: { not: "RESOLVED" } },
       orderBy: { detectedAt: "asc" },
       take: 1000,
-      select: { id: true, deviceId: true, dedupeKey: true },
+      select: { id: true, deviceId: true, dedupeKey: true, ticketId: true, title: true, description: true, recommendation: true, severity: true, type: true, detectedAt: true },
     });
     if (alerts.length === 0) continue;
     const eligible = new Set(await targetDeviceIds(w, [...new Set(alerts.map((a) => a.deviceId))]));
@@ -77,6 +92,7 @@ export async function tickAlertTriggers(now = new Date()) {
     for (const a of alerts) {
       if (!eligible.has(a.deviceId) || cooling.has(a.deviceId) || done.has(a.deviceId)) continue;
       done.add(a.deviceId);
+      if (w.createTicket && !a.ticketId) await ticketForAlert(w, a).catch(() => {});
       await startRun(w, "ALERT", [a.deviceId], a);
       started++;
     }

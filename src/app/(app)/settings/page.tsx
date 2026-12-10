@@ -6,7 +6,9 @@ import { env } from "@/lib/env";
 import { formatDateTime, relativeTime, enumLabel } from "@/lib/format";
 import { PASSWORD_RULES } from "@/lib/auth/password";
 import { Badge, Card, CardContent, CardHeader, CardTitle, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
-import { AlertRulesForm, ChangePasswordForm, NewUserButton, NotificationSettings, TwoStepCard, UserRowActions } from "./settings-client";
+import { AlertRulesForm, ApiTokens, ChangePasswordForm, NewUserButton, NotificationSettings, TwoStepCard, UpdateCheckToggle, UserRowActions } from "./settings-client";
+import { updateStatus } from "@/lib/update-check";
+import { APP_VERSION } from "@/lib/version";
 import { decryptSecret } from "@/lib/auth/totp";
 import { maskTarget } from "@/lib/notify-format";
 import { agentEndpoint, isDesktopApp } from "@/lib/agent-config";
@@ -27,6 +29,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const endpoint = agentEndpoint();
   const rules = can(me.role, "alerts:configure") ? await prisma.alertRule.findMany({ orderBy: { type: "asc" } }) : [];
   const canNotify = can(me.role, "notifications:manage");
+  const update = await updateStatus(true).catch(() => null);
+  const tokens = can(me.role, "reports:export")
+    ? await prisma.apiToken.findMany({ where: { userId: me.id, revokedAt: null }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, prefix: true, createdAt: true, lastUsedAt: true, expiresAt: true } })
+    : [];
   const [channels, smtpRow] = canNotify ? await Promise.all([prisma.notificationChannel.findMany({ orderBy: { createdAt: "asc" } }), prisma.appSetting.findUnique({ where: { key: "smtp" } })]) : [[], null];
   const smtpValue = smtpRow?.value as { host: string; port: number; secure: boolean; user?: string; from: string; passwordEnc?: string } | undefined;
   const readTarget = (c: { kind: string; target: string }) => {
@@ -183,6 +189,49 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <Row k="Session lifetime" v={`${cfg.SESSION_TTL_HOURS} hours`} />
             <Row k="Sign out after inactivity" v={`${cfg.SESSION_IDLE_MINUTES} minutes`} />
           </dl>
+        </CardContent>
+      </Card>
+      {can(me.role, "reports:export") && (
+        <Card id="api" className="scroll-mt-20">
+          <CardHeader>
+            <CardTitle>API access</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ApiTokens tokens={tokens.map((t) => ({ ...t, createdAt: t.createdAt.toISOString(), lastUsedAt: t.lastUsedAt?.toISOString() ?? null, expiresAt: t.expiresAt?.toISOString() ?? null }))} />
+          </CardContent>
+        </Card>
+      )}
+
+      <Card id="about" className="scroll-mt-20">
+        <CardHeader>
+          <CardTitle>About</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <p>
+            SentinelOS {APP_VERSION}.{" "}
+            {!update?.enabled
+              ? "Update checks are off."
+              : update.available
+                ? (
+                    <>
+                      Version {update.latest} is available.{" "}
+                      <a href={update.url} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">
+                        Download it
+                      </a>{" "}
+                      and run the installer; your data is kept.
+                    </>
+                  )
+                : update.latest
+                  ? "You have the latest version."
+                  : "Couldn't check for updates (no internet connection, or GitHub couldn't be reached)."}
+          </p>
+          {can(me.role, "settings:manage") && <UpdateCheckToggle enabled={update?.enabled ?? true} />}
+          <p className="text-xs text-muted-foreground">
+            Free and open source under the MIT License.{" "}
+            <a href="https://github.com/user-741/SentinelOS" target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">
+              Source code, help and bug reports
+            </a>
+          </p>
         </CardContent>
       </Card>
     </div>

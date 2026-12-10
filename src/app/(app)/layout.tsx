@@ -3,19 +3,21 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { MobileNav, Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
+import { updateStatus } from "@/lib/update-check";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  const update = await updateStatus().catch(() => null);
 
   return (
     <div className="flex min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">
         Skip to main content
       </a>
-      <Sidebar role={user.role} />
+      <Sidebar role={user.role} update={update?.available ? { version: update.latest!, url: update.url } : null} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar user={user} canEnroll={can(user.role, "enrollment:manage")} />
         <MobileNav role={user.role} />

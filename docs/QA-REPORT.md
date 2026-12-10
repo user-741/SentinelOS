@@ -1,4 +1,4 @@
-# QA report: SentinelOS 0.4.0
+# QA report: SentinelOS 0.5.0
 
 Date: 9 December 2026. Tested on Linux, using the same code as the Windows build, plus the earlier Windows start-up fixes confirmed from the Windows logs.
 
@@ -6,17 +6,19 @@ Date: 9 December 2026. Tested on Linux, using the same code as the Windows build
 
 | Test | Result |
 |---|---|
-| Unit tests (`npm test`) | 133 passed, including RFC 6238 test vectors for two-step codes and safety rules for every approved command |
+| Unit tests (`npm test`) | 161 passed, including RFC 6238 test vectors for two-step codes, safety rules for every approved command, the Security Centre rules and the account explanations |
 | End-to-end agent suite (`tests/e2e/agent-e2e.mjs`) against the running desktop app, including the change timeline | **60 / 60 passed** |
 | End-to-end two-step sign-in suite (`tests/e2e/two-step-e2e.mjs`) | **25 / 25 passed** |
 | End-to-end suite for updates, deployment, automation, notifications and Remote Desktop (`tests/e2e/features-e2e.mjs`), with a real local SMTP server and webhook receiver | **60 / 60 passed** |
+| End-to-end suite for 0.5 (`tests/e2e/v5-e2e.mjs`): Security Centre, agent health, Troubleshoot, Active Directory, employee pages, automations that open tickets, the API and the host check | **55 / 55 passed** |
+| Upgrade of a 0.4 database to 0.5 (migration, data kept) | Passed |
 | Upgrade of a 0.3 database to 0.4 (migration, data kept) | Passed |
 | Upgrade of a 0.2 database to 0.3 (two migrations, data kept) | Passed |
 | Upgrade of an existing 0.1 database to 0.2 (migration, account kept) | Passed |
 | "Stopped checking in" alert for a silent device | Raised within the 60-second sweep |
 | Every page and all 12 device tabs, desktop (1440 px) and phone (390 px) | Loaded; no browser console errors except the intentional 404 test |
 | Keyboard: first Tab stop is "Skip to main content", then navigation | Passed |
-| Automated accessibility scan (axe-core, WCAG 2.1 AA) of 35 screens: every page, all 13 device tabs, the Add device, automation and Remote Desktop dialogs, two-step setup, and both sign-in steps | **0 issues** after fixes |
+| Automated accessibility scan (axe-core, WCAG 2.1 AA) of 42 screens: every page including Security, Directory, an employee page and the API guide, the device Overview, Security and Troubleshoot tabs, the Add device, automation and Remote Desktop dialogs, two-step setup, and both sign-in steps | **0 issues** after fixes |
 | Tablet widths (768 and 1024 px), every page and device tab | No horizontal overflow |
 | Type check, ESLint, production build | Clean |
 
@@ -52,6 +54,21 @@ With no other load, each page loads in 15 to 310 ms with 1,000 devices. The slow
 2. Alert evaluation made too many queries per check-in. It now does 3 reads and writes only on change, which doubled throughput.
 3. Enrolment was limited to 20 per 15 minutes per IP address, which would block a company enrolling PCs from behind one router. Raised to 300. The 192-bit one-time codes are the real protection.
 
+## New in 0.5.0: what was tested
+
+- **Security Centre:** a PC reporting a Defender threat that's still there, real-time protection off, AnyDesk installed and an unhealthy agent opens exactly the four new alerts; a threat Defender already quarantined is left out; the Security page shows the PC, threat and tool; approving AnyDesk needs an administrator on the console's own page and clears the alert; bulk Defender scans ask for confirmation and then queue.
+- **Agent health:** the watchdog's repair, error count and the unexpected local administrator show on the PC's page. The rules compare versions as numbers (a bug that would have treated 0.10 as older than 0.5 was found and fixed while writing the tests).
+- **Automation:** an alert automation that opens a ticket did so within 30 seconds of a Defender threat, with the scan queued.
+- **Troubleshoot:** the DNS fix reaches the PC as its approved script, and the result's before and after table appears on the tab.
+- **Active Directory:** a sign-in name with shell characters is refused; the account check script never touches a password; a locked-out account is explained as "can't sign in: the account is locked out", with the device the wrong passwords came from.
+- **Employee pages:** a person's PC, ticket, open alerts and Windows account appear together; an invalid sign-in name is refused.
+- **API:** the token is shown once and never listed again; devices (paged across 2,500 PCs), one device with agent health, paging cursors, and every resource answer; bad filters get a clear 422; missing, made-up and revoked tokens get 401; unknown resources 404; the API refuses writes and isn't reachable through the agent port.
+- **Host check:** a request addressed to another host name gets 421, while 127.0.0.1 works.
+
+**Problems found and fixed this round:** the new API asked the database for a relation by the wrong name (`employee` instead of `owner`), which the type checker didn't catch but the end-to-end suite did; automations couldn't be set up for the four new alert types; the red "Disable account" button was below the contrast minimum (every red button now uses a darker red, 5.4 to 1).
+
+**Load test rerun (500 PCs, database already holding about 2,500):** 0 failed requests across 3,100 requests. Check-ins ran at 34 to 39 per second (1,000 PCs need about 17). Technician pages took 13 to 15 seconds for the slowest 5% while the 2-core test machine was fully loaded, up from about 10 seconds in 0.4; the extra security checks on each full report account for some of that.
+
 ## New in 0.4.0: what was tested
 
 - **Windows updates:** a check runs as a background job; a scan in PowerShell's output shape (byte-order mark, single item instead of a list) is stored; the Updates page and the PC's Security tab list it; installing needs confirmation, sends the chosen scope and restart setting, removes installed updates from the list, asks the PC for a fresh inventory and queues a new check.
@@ -75,17 +92,20 @@ Limits: software and services are compared once an hour (when the full inventory
 
 ## Not yet verified
 
-- **The PowerShell agent has not run on Windows yet.** A downloaded PowerShell binary couldn't be run in the test environment, so the scripts were reviewed line by line against Windows PowerShell 5.1 instead. That review found and fixed two real bugs before release: the execution policy blocking the enrolment step, and quoting being mangled when creating the scheduled task. The first install on a real PC is the remaining test.
-- **The Windows installer** can't be built in the test environment (Wine crashes) or on GitHub Actions (the account is locked for billing). The app is distributed as a folder until that's resolved.
-- **All 0.4 commands on real Windows.** The Windows Update, winget, MSI, disk clean-up and Remote Desktop scripts, and the agent's background jobs, were checked by tests and by reading them against PowerShell 5.1 behaviour (that review found and fixed two bugs: errors stopping scripts before they could report, and winget's error output being treated as fatal). They haven't run on Windows yet.
-- **winget as SYSTEM.** The agent runs as SYSTEM, where winget isn't on the path; the script finds it in the App Installer folder. Some Windows builds don't allow this, in which case installs fail with a clear message and MSI packages still work.
-- **The installer.** Built and checked for every file, but not yet run on Windows.
-- **Two-step sign-in on Windows with a real phone.** The codes follow RFC 6238 and pass its official test values, and the tests use an independent implementation to generate codes, but nobody has scanned the QR code with a real authenticator app yet.
+- **The PowerShell agent and every command on real Windows.** The test environment can't run Windows PowerShell, so the agent, the watchdog, the Troubleshoot fixes, the Defender and Active Directory commands, Windows Update, winget, MSI, disk clean-up and Remote Desktop scripts were checked by tests and read line by line against PowerShell 5.1. Earlier reviews this way found and fixed real bugs (the execution policy blocking enrolment, quoting in the scheduled task, errors stopping scripts before they could report, winget's error output being treated as fatal).
+- **The installer on Windows.** Built and checked file by file, not yet installed and run on Windows by us.
+- **Active Directory against a real domain.** The account check uses the standard ActiveDirectory module (Get-ADUser, Unlock-ADAccount, Enable-ADAccount, Disable-ADAccount, Set-ADUser). Its output handling is tested, but it hasn't run against a domain controller.
+- **winget as SYSTEM.** Some Windows builds don't allow it; installs then fail with a clear message and MSI packages still work.
+- **Two-step sign-in with a real phone.** The codes pass the official RFC 6238 test values, but nobody has scanned the QR code with an authenticator app yet.
+- **A screen reader.** The automated scan is clean, but nobody has tried NVDA or Narrator.
 
 ## Not built yet
 
-- **Remote access from outside your network.** Remote Desktop works over your network or VPN. Reaching PCs elsewhere would need a relay server on the internet.
-- **Remote screen in the browser** (without the Remote Desktop app), and support for Windows Home beyond suggesting Quick Assist.
+- **Remote screen in the browser and remote access outside your network.** Remote Desktop works over your network or VPN; reaching PCs elsewhere needs a relay server on the internet.
+- **Microsoft Entra ID (Azure AD) and Microsoft 365.** Active Directory is supported on-premises only. Entra needs an app registration with Microsoft Graph.
+- **Password resets, creating users in bulk, and onboarding and offboarding workflows.** SentinelOS can require a new password at next sign-in, but deliberately doesn't set passwords.
+- **Blocking apps and websites, and isolating a PC from the network.** The Security Centre reports and scans; it doesn't block. These need AppLocker or WDAC policies and Defender for Endpoint, which are planned with an audit-only mode first.
+- **A custom report builder, SLA tracking for tickets, a self-service portal for staff, and an AI assistant.** The API covers reporting needs in the meantime.
 - **Code signing.** The installer can be signed (set SIGN_PFX), but needs a code-signing certificate, which costs money. Until then Windows SmartScreen shows a warning.
 - **Agents for macOS and Linux.**
 
@@ -117,7 +137,7 @@ Each item is marked Done, Partly (with the reason) or Not done.
 
 **12. Responsive:** Done: tested at 1440 px and 390 px; tables scroll horizontally inside their card on small screens. Done: tablet widths (768 and 1024 px) tested.
 
-**13. Accessibility:** Done: skip link, visible focus outlines, labelled form fields, dialogs that manage focus (Radix), reduced-motion support. Done: automated WCAG 2.1 AA scan of 24 screens, 0 issues. Partly: not yet tried with a real screen reader such as NVDA.
+**13. Accessibility:** Done: skip link, visible focus outlines, labelled form fields, dialogs that manage focus (Radix), reduced-motion support. Done: automated WCAG 2.1 AA scan of 42 screens, 0 issues. Partly: not yet tried with a real screen reader such as NVDA.
 
 **14. Animation:** Done: only loading spinners; respects reduced-motion settings.
 

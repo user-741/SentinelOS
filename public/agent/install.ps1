@@ -59,13 +59,10 @@ try {
     throw "Enrollment failed. $($tail -join ' ')"
   }
 
-  # Scheduled task: every minute and at start-up, as SYSTEM, also on battery, never two at once.
-  $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Root\agent.ps1`""
-  $every = New-ScheduledTaskTrigger -Once -At (Get-Date).AddSeconds(30) -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration (New-TimeSpan -Days 3650)
-  $boot = New-ScheduledTaskTrigger -AtStartup
-  $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
-  $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
-  Register-ScheduledTask -TaskName $TaskName -Description 'SentinelOS monitoring agent. Reports health to your SentinelOS console every minute. Remove with C:\ProgramData\SentinelOS\Agent\uninstall.ps1.' -Action $action -Trigger $every, $boot -Principal $principal -Settings $settings -Force | Out-Null
+  # Scheduled tasks: the agent (every minute and at start-up, as SYSTEM, also on battery, never two
+  # at once) and its watchdog (every 30 minutes). Registered by the agent itself so there's one definition.
+  & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $Root 'agent.ps1') -RegisterTasks
+  if ($LASTEXITCODE -ne 0) { throw 'Could not create the scheduled tasks. See agent.log in the agent folder.' }
   Start-ScheduledTask -TaskName $TaskName
 
   Say ''

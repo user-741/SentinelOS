@@ -5,21 +5,25 @@
   and runs approved diagnostic commands that a technician requests.
 
   - Runs every minute as the scheduled task "SentinelOS Agent" (visible in Task Scheduler).
+  - A second task, "SentinelOS Agent Watchdog", checks every 30 minutes that the agent is
+    still scheduled and running, and repairs it if not. Each task repairs the other.
   - Files live in C:\ProgramData\SentinelOS\Agent and are readable by administrators only.
   - Talks only to the console it was installed from, over HTTPS with a pinned certificate.
   - Does not record the screen, read personal files, or collect passwords.
   To remove it, run uninstall.ps1 in the same folder as administrator.
 #>
-param([switch]$Enroll, [string]$Token)
+param([switch]$Enroll, [string]$Token, [switch]$Watchdog, [switch]$RegisterTasks)
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '0.4.0'
+$AgentVersion = '0.5.0'
 $Root = Join-Path $env:ProgramData 'SentinelOS\Agent'
 $ConfigFile = Join-Path $Root 'config.json'
 $CredFile = Join-Path $Root 'credential.bin'
 $StateFile = Join-Path $Root 'state.json'
 $LogFile = Join-Path $Root 'agent.log'
 $TaskName = 'SentinelOS Agent'
+$WatchdogTask = 'SentinelOS Agent Watchdog'
+$RepairFile = Join-Path $Root 'repairs.json'
 
 function Write-Log([string]$Message) {
   try {
@@ -212,12 +216,32 @@ function Get-Posture {
     $tcp = Get-Safe { Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' }
     $rdp = @{ enabled = ([int]$ts.fDenyTSConnections -eq 0); nla = $(if ($tcp) { [int]$tcp.UserAuthentication -eq 1 } else { $null }); port = $(if ($tcp) { [int]$tcp.PortNumber } else { $null }) }
   }
+  # Microsoft Defender detections from the last 30 days (names looked up once).
+  $names = @{}
+  foreach ($t in @(Get-Safe { Get-MpThreat } @())) { $names[[string]$t.ThreatID] = [string]$t.ThreatName }
+  $threats = @(@(Get-Safe { Get-MpThreatDetection } @()) | Where-Object { $_.InitialDetectionTime -and $_.InitialDetectionTime -gt (Get-Date).AddDays(-30) } | Sort-Object InitialDetectionTime -Descending | Select-Object -First 20 | ForEach-Object {
+      @{ id = [string]$_.ThreatID; name = [string]$names[[string]$_.ThreatID]; detectedAt = (Get-Iso $_.InitialDetectionTime); status = [int]$_.ThreatStatusID; resources = @(@($_.Resources) | Select-Object -First 3 | ForEach-Object { [string]$_ }) }
+    })
+  # Members of the local Administrators group (by SID, so it works in any language).
+  $admins = @(Get-Safe { Get-LocalGroupMember -SID 'S-1-5-32-544' | ForEach-Object { @{ name = [string]$_.Name; kind = [string]$_.ObjectClass; source = [string]$_.PrincipalSource } } } $null)
+  if (-not $admins -or $admins.Count -eq 0) {
+    # Get-LocalGroupMember fails when the group contains a deleted account; ask ADSI instead.
+    $group = Get-Safe { (New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544').Translate([Security.Principal.NTAccount]).Value.Split('\')[-1] }
+    if ($group) {
+      $admins = @(Get-Safe { @(([ADSI]"WinNT://./$group,group").psbase.Invoke('Members')) | ForEach-Object { $path = [string]$_.GetType().InvokeMember('ADsPath', 'GetProperty', $null, $_, $null); @{ name = ($path -replace '^WinNT://', '' -replace '/', '\'); kind = [string]$_.GetType().InvokeMember('Class', 'GetProperty', $null, $_, $null); source = '' } } } @())
+    }
+  }
+  $cs = Get-Safe { Get-CimInstance Win32_ComputerSystem }
+  $directory = @{ joined = $(if ($cs) { [bool]$cs.PartOfDomain } else { $null }); domain = $(if ($cs -and $cs.PartOfDomain) { [string]$cs.Domain } else { $null }); adTools = [bool](Get-Safe { Get-Module -ListAvailable ActiveDirectory }) }
   $reboot = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
   @{
     defender = $defender
     firewall = $firewall
     bitlocker = @{ protection = $bl }
     remoteDesktop = $rdp
+    threats = @($threats)
+    localAdmins = @($admins)
+    directory = $directory
     updates = @{ lastInstalledAt = $(if ($hf) { Get-Iso $hf.InstalledOn } else { $null }); lastInstalledKb = $(if ($hf) { [string]$hf.HotFixID } else { $null }); rebootRequired = [bool]$reboot }
   }
 }
@@ -348,8 +372,74 @@ function Update-BackgroundJobs([string]$Credential) {
   }
 }
 
+# --- Self-healing ------------------------------------------------------------------------------
+# The agent task runs every minute; the watchdog task runs every 30 minutes and at start-up.
+# Each checks the other and repairs it. Repairs are reported to the console.
+function Register-AgentTask {
+  $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File ""$Root\agent.ps1"""
+  $every = New-ScheduledTaskTrigger -Once -At (Get-Date).AddSeconds(30) -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration (New-TimeSpan -Days 3650)
+  $boot = New-ScheduledTaskTrigger -AtStartup
+  $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+  $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+  Register-ScheduledTask -TaskName $TaskName -Description 'SentinelOS monitoring agent. Reports health to your SentinelOS console every minute. Remove with C:\ProgramData\SentinelOS\Agent\uninstall.ps1.' -Action $action -Trigger $every, $boot -Principal $principal -Settings $settings -Force | Out-Null
+}
+
+function Register-WatchdogTask {
+  $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File ""$Root\agent.ps1"" -Watchdog"
+  $every = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 30) -RepetitionDuration (New-TimeSpan -Days 3650)
+  $boot = New-ScheduledTaskTrigger -AtStartup
+  $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+  $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+  Register-ScheduledTask -TaskName $WatchdogTask -Description 'Keeps the SentinelOS agent scheduled and running. Removed together with the agent.' -Action $action -Trigger $every, $boot -Principal $principal -Settings $settings -Force | Out-Null
+}
+
+function Add-Repair([string]$What) {
+  Write-Log "Repair: $What"
+  $list = @()
+  if (Test-Path $RepairFile) { try { $list = @(Get-Content $RepairFile -Raw | ConvertFrom-Json) } catch { } }
+  $list = @(@{ at = (Get-Date).ToUniversalTime().ToString('o'); what = $What }) + @($list | Select-Object -First 9)
+  ConvertTo-Json -InputObject @($list) -Compress | Set-Content -Path $RepairFile -Encoding UTF8
+}
+
+function Get-RecentRepairs {
+  if (-not (Test-Path $RepairFile)) { return @() }
+  $cut = (Get-Date).AddDays(-1)
+  try { return @(@(Get-Content $RepairFile -Raw | ConvertFrom-Json) | Where-Object { [datetime]$_.at -gt $cut } | ForEach-Object { @{ at = [string]$_.at; what = [string]$_.what } }) } catch { return @() }
+}
+
+# Checks one task and repairs it: re-creates it if missing, enables it if disabled,
+# and starts it if it hasn't run for longer than MaxIdleMinutes.
+function Repair-Task([string]$Name, [scriptblock]$Register, [int]$MaxIdleMinutes) {
+  $t = Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue
+  if (-not $t) { & $Register; Add-Repair "Re-created the missing task '$Name'"; Start-ScheduledTask -TaskName $Name; return }
+  if ($t.State -eq 'Disabled') { Enable-ScheduledTask -TaskName $Name | Out-Null; Add-Repair "Re-enabled the disabled task '$Name'"; Start-ScheduledTask -TaskName $Name; return }
+  if ($MaxIdleMinutes -gt 0 -and $t.State -ne 'Running') {
+    $info = Get-ScheduledTaskInfo -TaskName $Name -ErrorAction SilentlyContinue
+    if ($info -and $info.LastRunTime -and $info.LastRunTime.Year -gt 2000 -and ((Get-Date) - $info.LastRunTime).TotalMinutes -gt $MaxIdleMinutes) {
+      Start-ScheduledTask -TaskName $Name
+      Add-Repair "Restarted '$Name', which hadn't run for $([int]((Get-Date) - $info.LastRunTime).TotalMinutes) minutes"
+    }
+  }
+}
+
+function Get-AgentHealth {
+  $cut = (Get-Date).AddDays(-1)
+  $errs = @(@($State['errorTimes']) | Where-Object { $_ -and ([datetime]$_) -gt $cut })
+  @{
+    lastRunMs      = $(if ($State['lastRunMs']) { [int]$State['lastRunMs'] } else { $null })
+    errors24h      = $errs.Count
+    lastError      = $(if ($State['lastError']) { ([string]$State['lastError']).Substring(0, [math]::Min(300, ([string]$State['lastError']).Length)) } else { $null })
+    lastErrorAt    = $State['lastErrorAt']
+    watchdogTask   = [bool](Get-ScheduledTask -TaskName $WatchdogTask -ErrorAction SilentlyContinue)
+    repairs        = @(Get-RecentRepairs)
+    psVersion      = [string]$PSVersionTable.PSVersion
+    backgroundJobs = @(Get-ChildItem (Join-Path $Root 'jobs\bg') -Directory -ErrorAction SilentlyContinue).Count
+  }
+}
+
 function Remove-Agent([string]$Reason) {
   Write-Log "Removing agent: $Reason"
+  try { Unregister-ScheduledTask -TaskName $WatchdogTask -Confirm:$false } catch { & schtasks.exe /Delete /TN $WatchdogTask /F 2>&1 | Out-Null }
   try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false } catch { & schtasks.exe /Delete /TN $TaskName /F 2>&1 | Out-Null }
   Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c timeout /t 5 /nobreak >nul & rmdir /s /q `"$Root`"" -WindowStyle Hidden
 }
@@ -367,7 +457,18 @@ function Update-Agent([string]$Latest) {
 }
 
 # --- Main ----------------------------------------------------------------------------------------
+$started = Get-Date
 try {
+  if ($RegisterTasks) {
+    Register-AgentTask
+    Register-WatchdogTask
+    Write-Log 'Scheduled tasks registered'
+    exit 0
+  }
+  if ($Watchdog) {
+    Repair-Task $TaskName { Register-AgentTask } 15
+    exit 0
+  }
   if ($Enroll) {
     if (-not $Token) { throw 'Missing enrollment token' }
     $agentId = [string]$Config.agentId
@@ -382,7 +483,17 @@ try {
   if (-not (Test-Path $CredFile)) { Write-Log 'Not enrolled. Reinstall the agent from SentinelOS (Add device).'; exit 1 }
   $credential = Unprotect-Text ([IO.File]::ReadAllBytes($CredFile))
 
-  $body = @{ agentVersion = $AgentVersion; facts = (Get-Facts); metrics = (Get-Metrics) }
+  # Once an hour, make sure the watchdog task is still there (each task repairs the other).
+  if (-not $State['watchdogCheckedAt'] -or ((Get-Date) - [datetime]$State['watchdogCheckedAt']).TotalMinutes -ge 60) {
+    try {
+      # First check after installing or updating from an older agent: set the watchdog up quietly.
+      if (-not $State['watchdogCheckedAt'] -and -not (Get-ScheduledTask -TaskName $WatchdogTask -ErrorAction SilentlyContinue)) { Register-WatchdogTask; Write-Log 'Watchdog task set up' }
+      else { Repair-Task $WatchdogTask { Register-WatchdogTask } 0 }
+    } catch { Write-Log "Watchdog check failed: $($_.Exception.Message)" }
+    $State['watchdogCheckedAt'] = (Get-Date).ToString('o')
+  }
+
+  $body = @{ agentVersion = $AgentVersion; facts = (Get-Facts); metrics = (Get-Metrics); agentHealth = (Get-AgentHealth) }
   $due = $true
   if ($State['inventoryAt']) { $due = ((Get-Date) - [datetime]$State['inventoryAt']).TotalHours -ge 1 }
   if ($due -or $State['inventoryWanted']) { $body.inventory = Get-Inventory; $body.posture = Get-Posture }
@@ -398,7 +509,15 @@ try {
   Update-BackgroundJobs $credential
   if ($r.Body.pendingJobs -gt 0) { Invoke-Jobs $credential }
   Update-Agent ([string]$r.Body.latestAgentVersion)
+  $State['lastRunMs'] = [int]((Get-Date) - $started).TotalMilliseconds
+  Save-State
 } catch {
   Write-Log "Error: $($_.Exception.Message)"
+  try {
+    $State['errorTimes'] = @(@($State['errorTimes']) | Where-Object { $_ -and ([datetime]$_) -gt (Get-Date).AddDays(-1) }) + @((Get-Date).ToString('o'))
+    $State['lastError'] = [string]$_.Exception.Message
+    $State['lastErrorAt'] = (Get-Date).ToUniversalTime().ToString('o')
+    Save-State
+  } catch { }
   exit 1
 }

@@ -4,7 +4,7 @@ Monitor and support the Windows computers you look after, from one desktop app. 
 
 ![Getting started](docs/screenshots/02-getting-started.png)
 
-[![Desktop app](https://github.com/user-741/SentinelOS/actions/workflows/desktop-release.yml/badge.svg)](https://github.com/user-741/SentinelOS/actions/workflows/desktop-release.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Windows 10 and 11](https://img.shields.io/badge/agents-Windows%2010%20%7C%2011%20%7C%20Server-0078d4)
 
 ## What it does
 
@@ -12,21 +12,26 @@ Monitor and support the Windows computers you look after, from one desktop app. 
 |---|---|
 | **What changed?** | SentinelOS compares every report from a PC with the one before and keeps a timeline of what changed: apps installed, updated, downgraded or removed, services added or set to a different startup type, Windows updates, security settings turned on or off, memory, disk and IP address changes. Every alert shows what changed on that PC in the 24 hours before it started, with the likeliest causes marked, and tickets created from an alert include the same list. Exportable to CSV. |
 | **Devices** | Every enrolled PC with live status (Online, Warning, Critical, Offline, Maintenance), health score, CPU, memory, disk, owner, group and tags. Search, filter, sort and export to CSV. |
-| **Device details** | 13 tabs: overview, security checks, alerts, changes, remote commands, performance history (1 hour to 7 days), hardware, processes, installed apps, Windows services, network, event log and activity. |
+| **Device details** | 14 tabs: overview, security checks, alerts, changes, troubleshoot, remote commands, performance history (1 hour to 7 days), hardware, processes, installed apps, Windows services, network, event log and activity. |
 | **Security posture** | Checks every PC for antivirus on and up to date, firewall on, BitLocker encryption, and recent Windows updates, with plain instructions to fix anything that fails. The dashboard shows how many PCs are compliant. |
 | **Alerts** | Raised automatically for sustained high CPU or memory, low disk space, stopped critical services, and PCs that stop checking in. Acknowledge, assign, resolve, or turn into a ticket. Alerts close themselves when the problem clears, and thresholds are adjustable. |
+| **Troubleshoot** | One tab per PC with fixes for the problems people actually call about: websites won't load, no internet, printing stuck, Windows Update broken, wrong clock, damaged system files, disk full. Each fix checks first, changes only what's wrong, checks again and shows a before and after table, so you know it worked. Fixes that match a PC's open alerts are suggested at the top. |
 | **Remote commands** | Run approved PowerShell diagnostics (disk space, network tests, DNS, services, event logs, installed software, uptime) and see the output. Restarting a service or the PC asks for confirmation. Free-form scripts are never accepted. |
 | **Tickets** | A built-in helpdesk with priority, status, assignee, linked device and alerts, notes and history. Resolving a ticket requires a resolution note. |
 | **Windows updates** | See which PCs are missing security and other updates, then install them on one PC or many, with an optional restart after a 10-minute warning. Feature upgrades and drivers are never included. |
 | **Software** | Every application across all PCs, with versions and CSV export. Install or remove apps on PCs, groups or every PC from an app library: winget packages (common apps are one click) or MSI files from an https link, checked by SHA-256 before anything runs. |
-| **Automation** | Run an approved command on a schedule (every few hours, daily or on chosen days) or on a PC when an alert opens there: restart a critical service that stopped, free up disk space, install security updates every Sunday. Every run is recorded. |
+| **Automation** | Run an approved command on a schedule (every few hours, daily or on chosen days) or on a PC when an alert opens there, and optionally open a ticket: restart a critical service that stopped, free up disk space, run a full Defender scan when a threat is found, install security updates every Sunday. Every run is recorded. |
 | **Notifications** | Alerts by email, Microsoft Teams, Slack, Discord or any webhook, with what changed on the PC beforehand. Bursts of alerts arrive as one summary. |
 | **Remote desktop** | Connect to a PC's screen with Windows' own Remote Desktop over your network or VPN. SentinelOS can turn Remote Desktop on (with Network Level Authentication), opens Remote Desktop Connection for you, and records who connected and why. |
-| **Employees** | Record who uses each PC. |
+| **Security Centre** | Works with Microsoft Defender instead of replacing it. One page for threats Defender found and couldn't deal with, real-time protection or the firewall turned off, BitLocker, missing updates, unexpected local administrators, and remote access tools like AnyDesk or TeamViewer that your team hasn't approved. Start a Defender scan or definition update on many PCs at once. |
+| **Active Directory** | Check why someone can't sign in: SentinelOS explains locked, disabled, expired and must-change-password accounts in plain words, names the device the wrong passwords came from, and offers the fix (unlock, enable, disable, require a new password at next sign-in). It runs through the agent on a domain controller or a PC with the AD tools, so no domain credentials ever reach SentinelOS, and it never sees or sets a password. |
+| **Employees** | Each person's page shows their PCs and how healthy they are, their tickets, open alerts, recent changes and their Windows account, in one place. Tickets can say who they're for. |
+| **API** | A read-only REST API for devices, alerts, tickets, changes, missing updates, software and employees, with paging, for Power BI, spreadsheets and your own scripts. Tokens are created in Settings, shown once and stored only as a hash. |
+| **Agent recovery** | A watchdog task puts the agent back if its task was deleted, turned off or stuck, and reports what it repaired. Each PC's page shows the agent's health: failed runs, the last error, run time and repairs. |
 | **Audit log** | Every sign-in, change and command, recorded with who did it, when, which device and whether it worked. Exportable to CSV. |
 | **Users and roles** | Administrator, Technician and Viewer roles, enforced on the server for every action. |
 | **Two-step sign-in** | Optional sign-in codes from an authenticator app (Microsoft Authenticator, Google Authenticator, Authy and others), with 10 one-time recovery codes. Administrators can reset it for someone who lost their phone. |
-| **Backup** | Back up and restore the whole database from the File menu. |
+| **Backup** | Automatic backups every 6 hours (the last 7 are kept), plus back up and restore by hand from the File menu. An administrator who forgot their password can be reset from the Help menu on the computer that runs SentinelOS. |
 
 ## Get started
 
@@ -47,11 +52,12 @@ The installer isn't code-signed yet, so Windows SmartScreen may say "Windows pro
 The SentinelOS agent is plain PowerShell that ships with every copy of Windows, so the PC needs nothing extra. It installs:
 
 - a folder at `C:\ProgramData\SentinelOS\Agent`, readable only by administrators;
-- a scheduled task named **SentinelOS Agent**, visible in Task Scheduler, that runs every minute as SYSTEM.
+- a scheduled task named **SentinelOS Agent**, visible in Task Scheduler, that runs every minute as SYSTEM;
+- a second task, **SentinelOS Agent Watchdog**, that runs every 30 minutes and repairs the first one if it was deleted, turned off or stuck.
 
 Every minute it reports CPU, memory, disk and network use. Every hour, and a few minutes after install, it also reports installed apps, services, processes, network adapters, recent failed sign-ins and system errors, and the security checks. It runs commands only when a technician requests an approved one.
 
-It does **not** record the screen, read personal files or collect passwords, and it doesn't hide itself.
+It does **not** record the screen or keystrokes, read personal files, look at browsing, or collect passwords, and it doesn't hide itself. [PRIVACY.md](PRIVACY.md) lists exactly what it collects.
 
 **Requirements:** Windows 10, Windows 11 or Windows Server 2016 or later. PowerShell must not be locked down by policy (Constrained Language Mode or an `AllSigned` execution policy set by Group Policy).
 
@@ -70,6 +76,9 @@ It does **not** record the screen, read personal files or collect passwords, and
 | Remote desktop | Windows' own Remote Desktop with Network Level Authentication; you sign in with an account on the PC. Each connection is recorded with who connected and why. |
 | Commands | Only allowlisted scripts run. Parameters are typed and validated on both the server and the PC, and are never pasted into script text. Disruptive commands need confirmation; destructive ones are administrator-only. |
 | Data at rest | The database password, certificate key and agent credentials are encrypted with Windows DPAPI. Two-step keys are encrypted with AES-256-GCM using a key kept with DPAPI; recovery codes are stored only as hashes. |
+| API | Read-only. Tokens act with their owner's role, can expire, are stored as SHA-256 hashes, are rate limited and can be revoked. The API isn't reachable through the agent port. |
+| Browser attacks | The console only answers requests addressed to this computer, which blocks DNS-rebinding attacks from web pages, and every change must come from the console's own pages. |
+| Active Directory | Account checks and fixes run on your own domain-joined PC as approved commands with a validated user name. SentinelOS never handles a domain password or a user's password. |
 | Exports | CSV cells are protected against spreadsheet formula injection. |
 | Audit | Every privileged action is logged, and a failed audit write blocks the action. |
 
@@ -79,7 +88,7 @@ It does **not** record the screen, read personal files or collect passwords, and
 |---|---|
 | Your data | `%APPDATA%\SentinelOS\data` (File > Open Data Folder). Kept if you uninstall. |
 | Logs | `%APPDATA%\SentinelOS\logs` (File > Open Logs Folder) |
-| Backups | File > Back Up Database. Includes everything except performance history older than 7 days. |
+| Backups | Automatic: `%APPDATA%\SentinelOS\backups` (File > Open Automatic Backups). By hand: File > Back Up Database. Includes everything except performance history older than 7 days. |
 | Help | The **Help** page inside the app answers the common questions. |
 
 ## Building from source
@@ -97,7 +106,7 @@ To sign the app and installer, set `SIGN_PFX` (a .pfx code-signing certificate) 
 
 Development with a separate PostgreSQL: copy `.env.example` to `.env` (set `SENTINEL_DATA_KEY`), then `npm run db:migrate`, `npm run db:seed` and `npm run dev`.
 
-The GitHub Actions workflow builds the installer on Windows, launches it to check it starts, and publishes it as a release when a version tag (`v*`) is pushed.
+The included GitHub Actions workflow can build the installer on Windows and publish it when a version tag (`v*`) is pushed.
 
 ### Running as a server instead
 
@@ -106,13 +115,20 @@ SentinelOS also runs as a normal web server (see `Dockerfile` and `docker-compos
 ## Tests
 
 ```powershell
-npm test                                   # 133 unit tests
+npm test                                   # 161 unit tests
 node tests/e2e/agent-e2e.mjs               # 60 end-to-end checks against a running app
 node tests/e2e/two-step-e2e.mjs            # 25 end-to-end checks of two-step sign-in
 node tests/e2e/features-e2e.mjs            # 60 end-to-end checks of updates, deployment, automation, notifications and remote desktop
+node tests/e2e/v5-e2e.mjs                  # 55 end-to-end checks of security, troubleshooting, Active Directory, employees and the API
 ```
 
-The end-to-end suite acts exactly like a real agent. It checks enrolment, code reuse, certificate pinning, check-ins with PowerShell-shaped data, compliance, the change timeline, alerts opening and closing, remote commands, tickets, CSV exports, and device removal. See [docs/QA-REPORT.md](docs/QA-REPORT.md) for the latest results, including the 1,000-agent load test.
+The end-to-end suite acts exactly like a real agent. It checks enrolment, code reuse, certificate pinning, check-ins with PowerShell-shaped data, compliance, the change timeline, alerts opening and closing, remote commands, tickets, CSV exports, and device removal. Set `EMAIL` and `PASSWORD` to an administrator account first. See [docs/QA-REPORT.md](docs/QA-REPORT.md) for the latest results, including the load tests.
+
+## Privacy, security reports and contributing
+
+- [PRIVACY.md](PRIVACY.md): what SentinelOS collects, where it's kept, and what it never collects.
+- [SECURITY.md](SECURITY.md): how to report a vulnerability.
+- [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

@@ -35,6 +35,12 @@ export const employeeCreateSchema = z
     email: z.string().trim().toLowerCase().email().max(254),
     department: z.string().trim().min(1).max(80),
     jobTitle: z.string().trim().min(1).max(120),
+    adUsername: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, "Use their sign-in name, for example jsmith")
+      .optional()
+      .or(z.literal("").transform(() => null)),
   })
   .strict();
 

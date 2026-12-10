@@ -51,9 +51,12 @@ try {
   {
     key: "install-windows-updates",
     name: "Install Windows updates",
-    description: "Downloads and installs missing updates through Windows Update. Feature upgrades and drivers are never included. Can restart the PC with a 10-minute warning.",
+    description: "Creates a restore point if System Restore is on, then downloads and installs missing updates through Windows Update. Feature upgrades and drivers are never included. Can restart the PC with a 10-minute warning.",
     script: String.raw`param([string]$Scope = 'Security', [string]$Restart = 'Never', [string]$KB = '')
 $ErrorActionPreference = 'Stop'
+# A restore point first, so there's a way back if an update causes trouble. Windows allows one a day.
+$rp = 'not available (System Restore is off on this PC, or one was made in the last 24 hours)'
+try { Checkpoint-Computer -Description 'Before SentinelOS installed Windows updates' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; $rp = 'created' } catch { }
 try {
   $session = New-Object -ComObject Microsoft.Update.Session
   $session.ClientApplicationID = 'SentinelOS'
@@ -74,7 +77,7 @@ try {
     }
   }
   if ($pick.Count -eq 0) {
-    [pscustomobject]@{ installed = @(); failed = @(); rebootRequired = $false; restartScheduled = $false; message = 'No matching updates to install' } | ConvertTo-Json -Depth 4 -Compress
+    [pscustomobject]@{ installed = @(); failed = @(); rebootRequired = $false; restartScheduled = $false; restorePoint = $rp; message = 'No matching updates to install' } | ConvertTo-Json -Depth 4 -Compress
     exit 0
   }
   $dl = $session.CreateUpdateDownloader()
@@ -108,7 +111,7 @@ try {
     & shutdown.exe /r /t 600 /c 'Your IT team installed Windows updates. This PC will restart in 10 minutes. Please save your work.'
     $scheduled = $true
   }
-  [pscustomobject]@{ installed = @($installed); failed = @($failed); rebootRequired = $reboot; restartScheduled = $scheduled } | ConvertTo-Json -Depth 4 -Compress
+  [pscustomobject]@{ installed = @($installed); failed = @($failed); rebootRequired = $reboot; restartScheduled = $scheduled; restorePoint = $rp } | ConvertTo-Json -Depth 4 -Compress
   if ($failed.Count -gt 0 -and $installed.Count -eq 0) { exit 1 }
   exit 0
 } catch { Write-Error -ErrorAction Continue -Message ('Installing updates failed: ' + $_.Exception.Message); exit 1 }`,

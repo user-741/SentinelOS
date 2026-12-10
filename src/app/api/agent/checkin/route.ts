@@ -11,7 +11,7 @@ export const POST = handler(async (req: Request) => {
   const device = await authenticateAgent(req);
   if (!rateLimit(`checkin:${device.id}`, 30, 60_000).ok) throw new HttpError(429, "Checking in too often");
   const body = await parseJson(req, checkinSchema);
-  await recordCheckin(device, body.agentVersion, body.facts, body.metrics, body.inventory, body.posture);
+  await recordCheckin(device, body.agentVersion, body.facts, body.metrics, body.inventory, body.posture, body.agentHealth as never);
   const pendingJobs = await prisma.commandExecution.count({ where: { deviceId: device.id, status: "QUEUED" } });
   return NextResponse.json({
     heartbeatIntervalSec: device.heartbeatIntervalSec,

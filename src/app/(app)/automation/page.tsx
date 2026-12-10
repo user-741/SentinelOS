@@ -32,7 +32,7 @@ export default async function AutomationPage() {
   const target = (w: (typeof workflows)[number]) =>
     w.targetKind === "GROUP" ? `Group: ${gName.get(w.targetGroupId ?? "") ?? "deleted group"}` : w.targetKind === "TAG" ? `Tag: ${w.targetTag}` : w.targetKind === "DEVICES" ? `${w.targetDeviceIds.length} chosen PCs` : "All PCs";
   const when = (w: (typeof workflows)[number]) => {
-    if (w.trigger === "ALERT") return `When "${ALERT_LABEL[w.alertType ?? ""] ?? w.alertType}" opens`;
+    if (w.trigger === "ALERT") return `When "${ALERT_LABEL[w.alertType ?? ""] ?? w.alertType}" opens${w.createTicket ? " (opens a ticket)" : ""}`;
     const s = scheduleOf(w);
     return s ? describeSchedule(s) : "Not scheduled";
   };

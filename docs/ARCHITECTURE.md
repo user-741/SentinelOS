@@ -174,6 +174,8 @@ Freshness is shown separately: **Live** (≤ 1.5 intervals), **Stale** (late but
 | Sessions | 256-bit random token, SHA-256 hash stored, httpOnly + SameSite=Lax cookie (Secure in production), absolute lifetime and idle timeout. Role change, disable and password change revoke sessions. |
 | Authorisation | Central permission catalogue (`rbac.ts`). Every route handler calls `requirePermission(...)`; pages hide controls the role cannot use, and the API enforces regardless. |
 | CSRF | SameSite cookies plus an Origin check on every state-changing request. |
+| DNS rebinding | The desktop console only answers requests whose Host is 127.0.0.1, localhost or [::1] (421 otherwise). Server installs set `SENTINEL_ALLOWED_HOSTS`. |
+| API | `/api/v1` is GET-only. Bearer tokens (`sos_<prefix>_<secret>`, 192-bit) are stored as SHA-256 hashes, act with their owner's role, can expire, are rate limited (600 a minute) and revocable. The gateway doesn't forward `/api/v1`. |
 | Input validation | Zod schemas with `.strict()` on every write (no mass assignment), constrained list/query parameters, tag and ID formats. |
 | Injection | Prisma parameterises all queries; the few raw SQL queries use tagged templates. PowerShell input only reaches scripts through typed `param()` blocks validated by regex/enum/range, and is never concatenated into script text (tested). |
 | Headers | CSP, `X-Frame-Options: DENY`, `nosniff`, strict referrer policy, permissions policy, no `X-Powered-By`. |
@@ -198,6 +200,8 @@ Freshness is shown separately: **Live** (≤ 1.5 intervals), **Stale** (late but
 | Two-step sign-in (TOTP, recovery codes, admin reset) | Done (0.3) |
 | Patch management (Windows Update API), software deployment (winget, MSI), automation (schedules, alert triggers), notifications (SMTP, Teams, Slack, Discord, webhooks), Remote Desktop via RDP | Done (0.4) |
 | Background jobs on the agent (long commands run detached, one at a time) | Done (0.4) |
+| Troubleshoot fixes with before and after checks, Security Centre on Microsoft Defender, Active Directory account checks, employee pages, read-only API, agent watchdog and health, automatic backups | Done (0.5) |
+| Entra ID, app and web blocking, device isolation, report builder, SLA tracking, self-service portal | Not started |
 | Browser-based remote screen (no RDP client), remote access from outside the network, code-signing certificate | Not started |
 
 ### Agent data flow (0.2)

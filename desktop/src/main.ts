@@ -8,9 +8,10 @@
  *   4. Show the console in a native window. The first run opens the "Create administrator" screen.
  * On quit, the server and database are shut down cleanly.
  */
-import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, Notification, safeStorage, shell, Tray, type MenuItemConstructorOptions } from "electron";
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, Notification, safeStorage, shell, Tray, type MenuItemConstructorOptions } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
+import bcrypt from "bcryptjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -212,6 +213,78 @@ async function boot() {
   buildMenu();
   createTray();
   await win?.loadURL(serverUrl);
+  // Automatic backups: one a day, the last 7 kept.
+  setTimeout(() => void autoBackup(), 2 * 60_000).unref();
+  setInterval(() => void autoBackup(), 6 * 3_600_000).unref();
+}
+
+/* ---------- automatic backups ---------- */
+
+const autoBackupDir = () => path.join(app.getPath("userData"), "backups");
+const KEEP_AUTO_BACKUPS = 7;
+
+async function autoBackup() {
+  if (!pgHandle || shuttingDown) return;
+  const dir = autoBackupDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const list = fs.readdirSync(dir).filter((f) => /^SentinelOS-auto-\d{4}-\d{2}-\d{2}\.sentinelbak$/.test(f)).sort();
+  const today = new Date().toISOString().slice(0, 10);
+  if (list.includes(`SentinelOS-auto-${today}.sentinelbak`)) return;
+  const file = path.join(dir, `SentinelOS-auto-${today}.sentinelbak`);
+  try {
+    const { rows } = await backup(pgHandle.url(DB_NAME), file + ".part", app.getVersion());
+    fs.renameSync(file + ".part", file);
+    log(`Automatic backup saved (${rows} rows)`);
+    for (const old of [...list, path.basename(file)].sort().slice(0, -KEEP_AUTO_BACKUPS)) fs.rmSync(path.join(dir, old), { force: true });
+  } catch (e) {
+    fs.rmSync(file + ".part", { force: true });
+    log(`Automatic backup failed: ${e instanceof Error ? e.message : String(e)}`);
+    if (Notification.isSupported()) new Notification({ title: "SentinelOS backup failed", body: "Tonight's automatic backup didn't complete. Use File > Back Up Database to make one now." }).show();
+  }
+}
+
+/* ---------- forgotten administrator password ---------- */
+
+/**
+ * Anyone at this computer already has full access to its data (it's stored in their Windows
+ * profile), so the desktop app can reset an administrator's password without the old one.
+ */
+async function resetAdminPassword() {
+  if (!prisma || !win) return;
+  const admins = await prisma.user.findMany({ where: { role: { name: "ADMIN" } }, orderBy: { email: "asc" }, take: 8, select: { id: true, email: true, name: true, totpEnabledAt: true } });
+  if (admins.length === 0) return void dialog.showMessageBox(win, { type: "info", message: "There are no administrator accounts yet.", detail: "Open SentinelOS to create the first one." });
+  const pick = await dialog.showMessageBox(win, {
+    type: "question",
+    title: "Reset an administrator's password",
+    message: "Which administrator forgot their password?",
+    detail: "They get a new temporary password and are signed out everywhere. This is recorded in the audit log.",
+    buttons: [...admins.map((a) => a.email), "Cancel"],
+    cancelId: admins.length,
+    checkboxLabel: "Also turn off two-step sign-in (if they lost their phone and recovery codes)",
+  });
+  if (pick.response >= admins.length) return;
+  const a = admins[pick.response];
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const pw = Array.from({ length: 14 }, () => chars[randomInt(chars.length)]).join("") + "-" + randomInt(10) + "x";
+  await prisma.user.update({
+    where: { id: a.id },
+    data: {
+      passwordHash: await bcrypt.hash(pw, 12),
+      failedLoginCount: 0,
+      lockedUntil: null,
+      isActive: true,
+      ...(pick.checkboxChecked ? { totpSecret: null, totpPendingSecret: null, totpEnabledAt: null, totpLastStep: null, recoveryCodeHashes: [] } : {}),
+    },
+  });
+  await prisma.session.deleteMany({ where: { userId: a.id } });
+  await prisma.auditLog.create({ data: { action: "user.password.reset_local", actorEmail: "desktop", targetType: "User", targetId: a.id, success: true, details: { email: a.email, twoStepReset: !!pick.checkboxChecked } } });
+  clipboard.writeText(pw);
+  await dialog.showMessageBox(win, {
+    type: "info",
+    title: "Password reset",
+    message: `New temporary password for ${a.email}:`,
+    detail: `${pw}\n\nIt's been copied to the clipboard. Sign in with it, then change it in Settings > Your account.`,
+  });
 }
 
 async function waitForHealth(url: string, timeoutMs: number) {
@@ -334,6 +407,7 @@ function buildMenu() {
         { label: "Open in Web Browser", enabled: ready, click: () => shell.openExternal(serverUrl) },
         { label: "Open Data Folder", click: () => shell.openPath(app.getPath("userData")) },
         { label: "Open Logs Folder", click: () => shell.openPath(logDir) },
+        { label: "Open Automatic Backups", click: () => { fs.mkdirSync(autoBackupDir(), { recursive: true }); void shell.openPath(autoBackupDir()); } },
         { type: "separator" },
         { label: "Exit", accelerator: "Alt+F4", click: () => app.quit() },
       ],
@@ -366,6 +440,8 @@ function buildMenu() {
               icon: fs.existsSync(paths.icon) ? paths.icon : undefined,
             }),
         },
+        { label: "Reset an Administrator's Password…", enabled: ready, click: () => void resetAdminPassword() },
+        { type: "separator" },
         { label: "View License", click: () => shell.openPath(paths.license) },
         { label: "Third-Party Notices", click: () => shell.openPath(paths.notices) },
         { type: "separator" },

@@ -82,10 +82,10 @@ async function main() {
   const fingerprint = /\$fp='([A-F0-9]{64})'/.exec(tok.json.command)[1];
   const host = "FEAT-PRO-" + Math.floor(Math.random() * 9000 + 1000);
   const home = "FEAT-HOME-" + Math.floor(Math.random() * 9000 + 1000);
-  const e1 = await gatewayReq("POST", "/api/agent/enroll", { body: { token, agentId: crypto.randomUUID(), agentVersion: "0.4.0", facts: facts(host) }, fingerprint });
-  const e2 = await gatewayReq("POST", "/api/agent/enroll", { body: { token, agentId: crypto.randomUUID(), agentVersion: "0.4.0", facts: facts(home, "Windows 11 Home") }, fingerprint });
+  const e1 = await gatewayReq("POST", "/api/agent/enroll", { body: { token, agentId: crypto.randomUUID(), agentVersion: "0.5.0", facts: facts(host) }, fingerprint });
+  const e2 = await gatewayReq("POST", "/api/agent/enroll", { body: { token, agentId: crypto.randomUUID(), agentVersion: "0.5.0", facts: facts(home, "Windows 11 Home") }, fingerprint });
   const cred = e1.json.credential, cred2 = e2.json.credential;
-  const checkin = (body, c = cred) => gatewayReq("POST", "/api/agent/checkin", { body: { agentVersion: "0.4.0", ...body }, credential: c, fingerprint });
+  const checkin = (body, c = cred) => gatewayReq("POST", "/api/agent/checkin", { body: { agentVersion: "0.5.0", ...body }, credential: c, fingerprint });
   await checkin({ facts: facts(host), metrics: metrics(), inventory: { applications: [{ name: "Notepad++", version: "8.6" }], services: services("Running") }, posture: posture(false) });
   await checkin({ facts: facts(home, "Windows 11 Home"), metrics: metrics(), posture: posture(false) }, cred2);
   const devs = (await consoleReq("GET", `/api/devices?q=FEAT-`)).json?.rows ?? (await consoleReq("GET", `/api/devices?q=FEAT-`)).json?.devices ?? [];

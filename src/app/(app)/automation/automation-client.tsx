@@ -19,6 +19,7 @@ type Recipe = {
   alertType?: string;
   schedule?: { kind: "HOURLY" | "DAILY" | "WEEKLY"; timeOfDay?: string; weekdays?: number[]; intervalHours?: number };
   step: { templateKey: string; parameters: Record<string, string | number> };
+  createTicket?: boolean;
 };
 
 const ENUM_TEXT: Record<string, string> = {
@@ -42,6 +43,7 @@ export function WorkflowForm({ templates, groups, devices, recipes }: { template
   const [hours, setHours] = useState(6);
   const [alertType, setAlertType] = useState("SERVICE_STOPPED");
   const [cooldown, setCooldown] = useState(60);
+  const [makeTicket, setMakeTicket] = useState(false);
   const [templateKey, setTemplateKey] = useState(templates[0]?.key ?? "");
   const [params, setParams] = useState<Record<string, string>>({});
   const [targetKind, setTargetKind] = useState<"ALL" | "GROUP" | "TAG" | "DEVICES">("ALL");
@@ -58,6 +60,7 @@ export function WorkflowForm({ templates, groups, devices, recipes }: { template
     setDescription(r?.description ?? "");
     setTrigger(r?.trigger ?? "SCHEDULE");
     if (r?.alertType) setAlertType(r.alertType);
+    setMakeTicket(!!r?.createTicket);
     if (r?.schedule) {
       setKind(r.schedule.kind);
       if (r.schedule.timeOfDay) setTime(r.schedule.timeOfDay);
@@ -85,7 +88,7 @@ export function WorkflowForm({ templates, groups, devices, recipes }: { template
       name,
       description,
       trigger,
-      ...(trigger === "SCHEDULE" ? { scheduleKind: kind, ...(kind === "HOURLY" ? { intervalHours: hours } : { timeOfDay: time }), ...(kind === "WEEKLY" ? { weekdays: days } : {}) } : { alertType, cooldownMinutes: cooldown }),
+      ...(trigger === "SCHEDULE" ? { scheduleKind: kind, ...(kind === "HOURLY" ? { intervalHours: hours } : { timeOfDay: time }), ...(kind === "WEEKLY" ? { weekdays: days } : {}) } : { alertType, cooldownMinutes: cooldown, createTicket: makeTicket }),
       targetKind,
       ...(targetKind === "GROUP" ? { targetGroupId: groupId } : targetKind === "TAG" ? { targetTag: tag } : targetKind === "DEVICES" ? { targetDeviceIds: [...picked] } : {}),
       templateKey,
@@ -218,6 +221,10 @@ export function WorkflowForm({ templates, groups, devices, recipes }: { template
                       ))}
                     </Select>
                   </div>
+                  <label className="flex items-center gap-2 text-xs sm:col-span-2">
+                    <input type="checkbox" checked={makeTicket} onChange={(e) => setMakeTicket(e.target.checked)} />
+                    Also open a ticket for the alert, so someone follows it up
+                  </label>
                 </div>
               )}
             </fieldset>

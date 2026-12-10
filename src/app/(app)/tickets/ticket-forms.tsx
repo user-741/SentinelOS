@@ -9,7 +9,7 @@ import { apiRequest } from "@/lib/client-api";
 
 type Opt = { id: string; name?: string; hostname?: string };
 
-export function NewTicketButton({ devices, users, deviceId }: { devices: Opt[]; users: Opt[]; deviceId?: string }) {
+export function NewTicketButton({ devices, users, deviceId, employees = [], requesterId }: { devices: Opt[]; users: Opt[]; deviceId?: string; employees?: Opt[]; requesterId?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -25,6 +25,7 @@ export function NewTicketButton({ devices, users, deviceId }: { devices: Opt[]; 
       description: f.get("description"),
       priority: f.get("priority"),
       deviceId: f.get("deviceId") || null,
+      requesterId: f.get("requesterId") || null,
       assigneeId: f.get("assigneeId") || null,
     });
     setBusy(false);
@@ -83,6 +84,19 @@ export function NewTicketButton({ devices, users, deviceId }: { devices: Opt[]; 
               ))}
             </Select>
           </div>
+          {employees.length > 0 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="t-requester">For (optional)</Label>
+              <Select id="t-requester" name="requesterId" defaultValue={requesterId ?? ""} className="w-full">
+                <option value="">Nobody in particular</option>
+                {employees.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           {error && <p className="text-sm text-crit">{error}</p>}
           <Button type="submit" disabled={busy}>
             {busy && <Loader2 className="animate-spin" />} Create ticket

@@ -23,6 +23,10 @@ export const ALERT_LABEL: Record<string, string> = {
   LOW_DISK: "Low disk space",
   DEVICE_OFFLINE: "PC stopped checking in",
   SERVICE_STOPPED: "Critical service stopped",
+  DEFENDER_THREAT: "Defender found a threat",
+  SECURITY_OFF: "Security protection turned off",
+  AGENT_PROBLEM: "Agent problem",
+  REMOTE_TOOL: "Remote access tool found",
 };
 
 /** Ready-made workflows offered on the Automation page. */
@@ -34,6 +38,7 @@ type RecipeDef = {
   alertType?: string;
   schedule?: { kind: "HOURLY" | "DAILY" | "WEEKLY"; timeOfDay?: string; weekdays?: number[]; intervalHours?: number };
   step: { templateKey: string; parameters: Record<string, string | number> };
+  createTicket?: boolean;
 };
 
 export const RECIPES: RecipeDef[] = [
@@ -52,6 +57,15 @@ export const RECIPES: RecipeDef[] = [
     trigger: "ALERT",
     alertType: "LOW_DISK",
     step: { templateKey: "clean-disk", parameters: {} },
+  },
+  {
+    id: "scan-after-threat",
+    name: "Run a full scan when Defender finds something",
+    description: "When Microsoft Defender finds a threat it couldn't deal with, run a full scan on that PC and open a ticket so someone checks the result.",
+    trigger: "ALERT",
+    alertType: "DEFENDER_THREAT",
+    step: { templateKey: "defender-full-scan", parameters: {} },
+    createTicket: true,
   },
   {
     id: "weekly-security-updates",

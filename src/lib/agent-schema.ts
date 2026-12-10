@@ -81,6 +81,9 @@ export const postureSchema = z.object({
   bitlocker: z.object({ protection: z.enum(["On", "Off", "Unknown"]).catch("Unknown") }).partial().optional(),
   updates: z.object({ lastInstalledAt: z.coerce.date().nullable().optional(), lastInstalledKb: optStr(40), rebootRequired: tri }).partial().optional(),
   remoteDesktop: z.object({ enabled: tri, nla: tri, port: optNum }).partial().optional(),
+  threats: arr(z.object({ id: optStr(40), name: optStr(200), detectedAt: z.coerce.date().nullable().optional(), status: optNum, resources: arr(z.string().max(500), 5).optional() }), 30).optional(),
+  localAdmins: arr(z.object({ name: optStr(200), kind: optStr(40), source: optStr(40) }), 100).optional(),
+  directory: z.object({ joined: tri, domain: optStr(200), adTools: tri }).partial().optional(),
 });
 export type Posture = z.infer<typeof postureSchema>;
 
@@ -97,6 +100,19 @@ export const checkinSchema = z.object({
   metrics: metricsSchema,
   inventory: inventorySchema.optional(),
   posture: postureSchema.optional(),
+  agentHealth: z
+    .object({
+      lastRunMs: optNum,
+      errors24h: optNum,
+      lastError: optStr(400),
+      lastErrorAt: z.coerce.date().nullable().optional(),
+      watchdogTask: tri,
+      repairs: arr(z.object({ at: z.coerce.date(), what: str(300) }), 20).optional(),
+      psVersion: optStr(40),
+      backgroundJobs: optNum,
+    })
+    .partial()
+    .optional(),
 });
 
 export type Inventory = z.infer<typeof inventorySchema>;

@@ -8,6 +8,9 @@ export type PostureReport = {
   bitlocker?: { protection?: "On" | "Off" | "Unknown" };
   updates?: { lastInstalledAt?: string | Date | null; lastInstalledKb?: string | null; rebootRequired?: boolean | null };
   remoteDesktop?: { enabled?: boolean | null; nla?: boolean | null; port?: number | null };
+  threats?: { id?: string; name?: string; detectedAt?: string | Date | null; status?: number | null; resources?: string[] }[];
+  localAdmins?: { name?: string; kind?: string; source?: string }[];
+  directory?: { joined?: boolean | null; domain?: string; adTools?: boolean | null };
 };
 
 export type CheckResult = { key: string; label: string; ok: boolean | null; detail: string; fix: string };

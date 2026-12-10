@@ -84,7 +84,7 @@ export async function finishWorkflowRuns() {
 }
 
 /** Templates that change what's installed: the next check-in should send a fresh inventory. */
-const CHANGES_INVENTORY = new Set(["install-windows-updates", "install-winget-package", "uninstall-winget-package", "install-msi", "uninstall-msi", "enable-remote-desktop", "disable-remote-desktop"]);
+const CHANGES_INVENTORY = new Set(["install-windows-updates", "install-winget-package", "uninstall-winget-package", "install-msi", "uninstall-msi", "enable-remote-desktop", "disable-remote-desktop", "defender-quick-scan", "defender-full-scan", "defender-update", "repair-agent", "uninstall-windows-update", "fix-windows-update", "fix-clock", "repair-system-files"]);
 
 /** Runs after a command finishes: stores update scans, asks for a fresh inventory, queues a rescan. */
 export async function onJobFinished(job: { id: string; deviceId: string; requestedById: string; status: string; stdout: string | null; template: { key: string } }) {

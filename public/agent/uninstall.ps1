@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Join-Path $env:ProgramData 'SentinelOS\Agent'
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Please run this as administrator.' -ForegroundColor Red; return }
+try { Unregister-ScheduledTask -TaskName 'SentinelOS Agent Watchdog' -Confirm:$false } catch { }
 try { Unregister-ScheduledTask -TaskName 'SentinelOS Agent' -Confirm:$false } catch { }
 Set-Location $env:SystemRoot
 Remove-Item -Path $Root -Recurse -Force -ErrorAction SilentlyContinue

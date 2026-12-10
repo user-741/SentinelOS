@@ -35,15 +35,16 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   if (view === "closed") where.status = { in: ["RESOLVED", "CLOSED"] };
   if (q) where.OR = [{ title: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }, ...(Number.isInteger(+q) ? [{ number: +q }] : [])];
 
-  const [tickets, devices, users] = await Promise.all([
+  const [tickets, devices, users, employees] = await Promise.all([
     prisma.ticket.findMany({ where, orderBy: [{ priority: "desc" }, { updatedAt: "desc" }], take: 300, include: { device: { select: { id: true, hostname: true } }, assignee: { select: { name: true } } } }),
     prisma.device.findMany({ orderBy: { hostname: "asc" }, select: { id: true, hostname: true } }),
     prisma.user.findMany({ where: { isActive: true, role: { name: { in: ["ADMIN", "TECHNICIAN"] } } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.employee.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
 
   return (
     <div className="mx-auto max-w-[1300px]">
-      <PageHeader title="Tickets" description="Track support requests from start to finish." actions={can(user.role, "tickets:manage") ? <NewTicketButton devices={devices} users={users} /> : null} />
+      <PageHeader title="Tickets" description="Track support requests from start to finish." actions={can(user.role, "tickets:manage") ? <NewTicketButton devices={devices} users={users} employees={employees} /> : null} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex rounded-md border bg-surface p-0.5 text-sm">
           {VIEWS.map(([k, label]) => (

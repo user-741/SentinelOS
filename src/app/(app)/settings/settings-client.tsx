@@ -144,6 +144,10 @@ const RULE_TEXT: Record<string, { label: string; unit: string; duration: boolean
   DEVICE_OFFLINE: { label: "Stopped checking in", unit: "missed check-ins", duration: false },
   SERVICE_STOPPED: { label: "Critical service stopped", unit: "", duration: false },
   AGENT_SILENT: { label: "Agent silent", unit: "minutes", duration: false },
+  DEFENDER_THREAT: { label: "Microsoft Defender found a threat", unit: "", duration: false },
+  SECURITY_OFF: { label: "Antivirus or firewall turned off", unit: "", duration: false },
+  AGENT_PROBLEM: { label: "Agent needs attention", unit: "", duration: false },
+  REMOTE_TOOL: { label: "Unapproved remote-access tool installed", unit: "", duration: false },
 };
 
 export function AlertRulesForm({ rules }: { rules: Rule[] }) {
@@ -174,7 +178,7 @@ export function AlertRulesForm({ rules }: { rules: Rule[] }) {
                 <input type="checkbox" checked={r.enabled} onChange={(e) => set(i, { enabled: e.target.checked })} className="accent-[hsl(var(--primary))]" />
                 {t.label}
               </label>
-              {r.type !== "SERVICE_STOPPED" && (
+              {t.unit && (
                 <span className="flex items-center gap-1.5 text-muted-foreground">
                   <Input type="number" value={r.threshold} onChange={(e) => set(i, { threshold: Number(e.target.value) })} className="h-8 w-20" aria-label={`${t.label} threshold`} />
                   {t.unit}
@@ -557,6 +561,122 @@ export function NotificationSettings({ smtp, channels }: { smtp: { host: string;
       {msg && (
         <p role="status" className={msg.ok ? "text-sm text-ok" : "text-sm text-crit"}>
           {msg.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function UpdateCheckToggle({ enabled }: { enabled: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        checked={enabled}
+        disabled={busy}
+        onChange={async (e) => {
+          setBusy(true);
+          await apiRequest("/api/settings/update-check", "PUT", { enabled: e.target.checked });
+          setBusy(false);
+          router.refresh();
+        }}
+      />
+      Check for new versions (asks GitHub once every few hours; nothing about your PCs is sent)
+    </label>
+  );
+}
+
+/* ---------- API tokens ---------- */
+
+type Tok = { id: string; name: string; prefix: string; createdAt: string; lastUsedAt: string | null; expiresAt: string | null };
+
+export function ApiTokens({ tokens }: { tokens: Tok[] }) {
+  const router = useRouter();
+  const [created, setCreated] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Tokens give read-only access to the <a href="/help/api" className="text-primary underline underline-offset-2">SentinelOS API</a> for reports, dashboards and other tools. A token can see what you can see, and nothing more. Treat it like a password.
+      </p>
+      {created && (
+        <div className="space-y-2 rounded-md border border-ok/30 bg-ok/10 p-3 text-sm">
+          <p className="font-medium">Copy your new token now. It won&apos;t be shown again.</p>
+          <code className="block break-all rounded border bg-background px-2 py-1.5 font-mono text-xs">{created}</code>
+          <Button size="sm" variant="secondary" onClick={() => navigator.clipboard?.writeText(created)}>
+            Copy
+          </Button>
+        </div>
+      )}
+      {tokens.length > 0 && (
+        <ul className="divide-y rounded-md border">
+          {tokens.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{t.name}</div>
+                <div className="text-xs text-muted-foreground">
+                  <span className="font-mono">{t.prefix}_...</span> · created {new Date(t.createdAt).toLocaleDateString("en-AU")} · {t.lastUsedAt ? `last used ${new Date(t.lastUsedAt).toLocaleString("en-AU")}` : "never used"} · {t.expiresAt ? `expires ${new Date(t.expiresAt).toLocaleDateString("en-AU")}` : "doesn't expire"}
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={async () => {
+                  if (!window.confirm(`Revoke "${t.name}"? Anything using it stops working.`)) return;
+                  setBusy(true);
+                  const r = await apiRequest(`/api/tokens/${t.id}`, "DELETE");
+                  setBusy(false);
+                  if (!r.ok) return setError(r.error);
+                  router.refresh();
+                }}
+              >
+                Revoke
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const f = new FormData(form);
+          setBusy(true);
+          setError(null);
+          const days = String(f.get("expires"));
+          const r = await apiRequest<{ token: string }>("/api/tokens", "POST", { name: f.get("name"), expiresInDays: days === "never" ? null : Number(days) });
+          setBusy(false);
+          if (!r.ok) return setError(r.error);
+          setCreated(r.data.token);
+          form.reset();
+          router.refresh();
+        }}
+      >
+        <div className="space-y-1">
+          <Label htmlFor="tok-name">Name</Label>
+          <Input id="tok-name" name="name" required maxLength={80} placeholder="Power BI report" className="w-56" />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="tok-exp">Expires</Label>
+          <Select id="tok-exp" name="expires" defaultValue="90">
+            <option value="30">In 30 days</option>
+            <option value="90">In 90 days</option>
+            <option value="365">In a year</option>
+            <option value="never">Never</option>
+          </Select>
+        </div>
+        <Button type="submit" disabled={busy}>
+          Create token
+        </Button>
+      </form>
+      {error && (
+        <p role="alert" className="text-sm text-crit">
+          {error}
         </p>
       )}
     </div>

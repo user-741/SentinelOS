@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AppWindow, Bell, CircleHelp, LayoutDashboard, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck, Ticket, Users, Workflow } from "lucide-react";
+import { AppWindow, Bell, CircleHelp, LayoutDashboard, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck, Ticket, UserSearch, Users, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@/lib/version";
 
@@ -13,16 +13,18 @@ const NAV: NavItem[] = [
   { href: "/devices", label: "Devices", icon: MonitorSmartphone },
   { href: "/alerts", label: "Alerts", icon: Bell },
   { href: "/tickets", label: "Tickets", icon: Ticket },
+  { href: "/security", label: "Security", icon: ShieldCheck },
   { href: "/updates", label: "Updates", icon: RefreshCw },
   { href: "/software", label: "Software", icon: AppWindow },
   { href: "/automation", label: "Automation", icon: Workflow, roles: ["ADMIN", "TECHNICIAN"] },
   { href: "/employees", label: "Employees", icon: Users },
+  { href: "/directory", label: "Directory", icon: UserSearch, roles: ["ADMIN", "TECHNICIAN"] },
   { href: "/audit", label: "Audit Logs", icon: ScrollText, adminOnly: true },
   { href: "/settings", label: "Settings", icon: Settings },
   { href: "/help", label: "Help", icon: CircleHelp },
 ];
 
-export function Sidebar({ role }: { role: string }) {
+export function Sidebar({ role, update }: { role: string; update?: { version: string; url: string } | null }) {
   const pathname = usePathname();
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-r bg-surface lg:flex">
@@ -54,7 +56,14 @@ export function Sidebar({ role }: { role: string }) {
           );
         })}
       </nav>
-      <div className="border-t p-3 text-[11px] text-muted-foreground">SentinelOS v{APP_VERSION}</div>
+      <div className="border-t p-3 text-[11px] text-muted-foreground">
+        SentinelOS v{APP_VERSION}
+        {update && (
+          <a href={update.url} target="_blank" rel="noreferrer" className="mt-1 block font-medium text-primary underline underline-offset-2">
+            Version {update.version} is available
+          </a>
+        )}
+      </div>
     </aside>
   );
 }

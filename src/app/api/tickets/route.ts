@@ -12,6 +12,7 @@ const body = z
     description: z.string().trim().min(1).max(10_000),
     priority: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).default("MEDIUM"),
     deviceId: idSchema.nullable().optional(),
+    requesterId: idSchema.nullable().optional(),
     assigneeId: idSchema.nullable().optional(),
   })
   .strict();
@@ -22,7 +23,8 @@ export const POST = handler(async (req: Request) => {
   const input = await parseJson(req, body);
   if (input.deviceId && !(await prisma.device.findUnique({ where: { id: input.deviceId } }))) throw new HttpError(422, "Device not found");
   if (input.assigneeId && !(await prisma.user.findFirst({ where: { id: input.assigneeId, isActive: true } }))) throw new HttpError(422, "Assignee not found");
-  const ticket = await prisma.ticket.create({ data: { ...input, deviceId: input.deviceId ?? null, assigneeId: input.assigneeId ?? null, createdById: user.id } });
+  if (input.requesterId && !(await prisma.employee.findUnique({ where: { id: input.requesterId } }))) throw new HttpError(422, "Employee not found");
+  const ticket = await prisma.ticket.create({ data: { ...input, deviceId: input.deviceId ?? null, requesterId: input.requesterId ?? null, assigneeId: input.assigneeId ?? null, createdById: user.id } });
   await audit({ actor: user, action: "ticket.create", targetType: "Ticket", targetId: ticket.id, deviceId: ticket.deviceId, success: true, ipAddress: await clientIp(), details: { number: ticket.number, title: ticket.title } });
   return NextResponse.json({ ticket }, { status: 201 });
 });

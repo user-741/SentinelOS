@@ -63,7 +63,7 @@ export async function storeUpdateScan(deviceId: string, scan: UpdateScan) {
 }
 
 /** Result of an "Install Windows updates" command. */
-export type InstallResult = { installed: { kb: string | null; title: string }[]; failed: { kb: string | null; title: string; resultCode?: number; error?: string }[]; rebootRequired: boolean; restartScheduled: boolean; message?: string };
+export type InstallResult = { installed: { kb: string | null; title: string }[]; failed: { kb: string | null; title: string; resultCode?: number; error?: string }[]; rebootRequired: boolean; restartScheduled: boolean; restorePoint?: string; message?: string };
 
 export function parseInstallResult(stdout: string | null | undefined): InstallResult | null {
   if (!stdout) return null;
@@ -80,6 +80,7 @@ export function parseInstallResult(stdout: string | null | undefined): InstallRe
       rebootRequired: !!r.rebootRequired,
       restartScheduled: !!r.restartScheduled,
       message: typeof r.message === "string" ? r.message : undefined,
+      restorePoint: typeof r.restorePoint === "string" ? r.restorePoint : undefined,
     };
   } catch {
     return null;

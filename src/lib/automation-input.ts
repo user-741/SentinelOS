@@ -6,7 +6,7 @@ import { validateParams, type ParamSpec } from "@/lib/command-params";
 import { HOUR_INTERVALS, nextRun, scheduleOf } from "@/lib/schedule";
 import { SERVICE_PLACEHOLDER } from "@/lib/automation-rules";
 
-const ALERT_TYPES = ["HIGH_CPU", "HIGH_MEMORY", "LOW_DISK", "DEVICE_OFFLINE", "SERVICE_STOPPED"] as const;
+const ALERT_TYPES = ["HIGH_CPU", "HIGH_MEMORY", "LOW_DISK", "DEVICE_OFFLINE", "SERVICE_STOPPED", "DEFENDER_THREAT", "SECURITY_OFF", "AGENT_PROBLEM", "REMOTE_TOOL"] as const;
 
 export const workflowSchema = z
   .object({
@@ -26,6 +26,7 @@ export const workflowSchema = z
     templateKey: z.string().max(60),
     parameters: z.record(z.string(), z.union([z.string(), z.number()])).default({}),
     isEnabled: z.boolean().default(true),
+    createTicket: z.boolean().default(false),
   })
   .strict();
 
@@ -75,6 +76,7 @@ export async function workflowData(input: WorkflowInput, now = new Date()) {
       targetDeviceIds: input.targetKind === "DEVICES" ? input.targetDeviceIds : [],
       steps: [{ templateKey: input.templateKey, parameters }],
       isEnabled: input.isEnabled,
+      createTicket: input.trigger === "ALERT" && input.createTicket,
     },
   };
 }
