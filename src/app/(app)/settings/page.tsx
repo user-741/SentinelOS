@@ -17,6 +17,8 @@ import { getSlaPolicy, portalUrl } from "@/lib/tickets";
 import { getMailIn } from "@/lib/mail-in";
 import { getM365, M365_PERMISSIONS } from "@/lib/m365";
 import { M365Settings } from "./m365-settings";
+import { AiSettings } from "./ai-settings";
+import { getAi } from "@/lib/ai";
 
 export const metadata = { title: "Settings" };
 
@@ -39,7 +41,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     ? await prisma.apiToken.findMany({ where: { userId: me.id, revokedAt: null }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, prefix: true, createdAt: true, lastUsedAt: true, expiresAt: true } })
     : [];
   const canHelpdesk = can(me.role, "settings:manage");
-  const [helpdeskRow, sla, mailIn, m365] = canHelpdesk ? await Promise.all([prisma.appSetting.findUnique({ where: { key: "helpdesk" } }), getSlaPolicy(), getMailIn(), getM365()]) : [null, null, null, null];
+  const [helpdeskRow, sla, mailIn, m365, ai] = canHelpdesk ? await Promise.all([prisma.appSetting.findUnique({ where: { key: "helpdesk" } }), getSlaPolicy(), getMailIn(), getM365(), getAi()]) : [null, null, null, null, null];
   const helpdesk = (helpdeskRow?.value ?? {}) as { portalTitle?: string; emailRequesters?: boolean; staffShortcut?: boolean };
   const [channels, smtpRow] = canNotify ? await Promise.all([prisma.notificationChannel.findMany({ orderBy: { createdAt: "asc" } }), prisma.appSetting.findUnique({ where: { key: "smtp" } })]) : [[], null];
   const smtpValue = smtpRow?.value as { host: string; port: number; secure: boolean; user?: string; from: string; passwordEnc?: string } | undefined;
@@ -184,6 +186,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </CardHeader>
           <CardContent>
             <M365Settings initial={m365 ? { tenantId: m365.tenantId, clientId: m365.clientId, cloud: m365.cloud, hasSecret: m365.hasSecret } : null} permissions={M365_PERMISSIONS} />
+          </CardContent>
+        </Card>
+      )}
+      {canHelpdesk && (
+        <Card id="ai" className="scroll-mt-20">
+          <CardHeader>
+            <CardTitle>AI assistant</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <AiSettings initial={ai} />
           </CardContent>
         </Card>
       )}

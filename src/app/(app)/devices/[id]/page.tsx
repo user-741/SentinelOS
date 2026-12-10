@@ -6,6 +6,8 @@ import { RemoteDesktopButton } from "./remote-desktop";
 import { rdpState } from "@/lib/rdp";
 import { localNetworks } from "@/lib/local-networks";
 import { IsolationControls } from "./isolation";
+import { AskAi } from "@/components/ask-ai";
+import { getAi } from "@/lib/ai";
 import { DeviceUpdateButtons } from "@/app/(app)/updates/update-actions";
 import { parseInstallResult } from "@/lib/updates";
 import { CategoryIcon, CATEGORY_LABEL, ChangesBeforeAlert } from "@/components/change-list";
@@ -80,6 +82,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
     : [[], []];
 
   const tabHref = (t: Tab, extra = "") => `/devices/${id}?tab=${t}${extra}`;
+  const aiOn = !!(await getAi())?.enabled;
   const pendingIsolation =
     (
       await prisma.commandExecution.findFirst({
@@ -164,6 +167,13 @@ export default async function DevicePage({ params, searchParams }: Props) {
             </Card>
           </div>
           <div className="space-y-3">
+            {aiOn && (
+              <Card>
+                <CardContent className="pt-4">
+                  <AskAi kind="device" id={id} />
+                </CardContent>
+              </Card>
+            )}
             <AgentHealthCard
               health={device.agentHealth as AgentHealth | null}
               version={device.agentVersion}
@@ -253,7 +263,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
         </div>
       )}
       {tab === "events" && <SecurityTab id={id} />}
-      {tab === "alerts" && <AlertsTab id={id} canManage={can(user.role, "alerts:manage")} />}
+      {tab === "alerts" && <AlertsTab id={id} canManage={can(user.role, "alerts:manage")} aiOn={aiOn} />}
       {tab === "troubleshoot" && <TroubleshootTab id={id} canRun={can(user.role, "commands:execute")} canDestructive={can(user.role, "commands:destructive")} />}
       {tab === "changes" && <ChangesTab id={id} category={sp.category} before={sp.before} canExport={can(user.role, "reports:export")} />}
       {tab === "commands" &&
@@ -568,7 +578,7 @@ function PostureTab({ posture, reportedAt }: { posture: PostureReport | null; re
   );
 }
 
-async function AlertsTab({ id, canManage }: { id: string; canManage: boolean }) {
+async function AlertsTab({ id, canManage, aiOn }: { id: string; canManage: boolean; aiOn: boolean }) {
   const alerts = await prisma.alert.findMany({ where: { deviceId: id }, orderBy: [{ status: "asc" }, { detectedAt: "desc" }], take: 100, include: { assignee: { select: { name: true } } } });
   const changes = await changesBeforeAlerts(alerts);
   return (
@@ -597,6 +607,11 @@ async function AlertsTab({ id, canManage }: { id: string; canManage: boolean }) 
                 </div>
                 {a.recommendation && a.status !== "RESOLVED" && <div className="mt-1 text-xs text-foreground/80">Suggested fix: {a.recommendation}</div>}
                 <ChangesBeforeAlert changes={changes.get(a.id) ?? []} deviceId={id} detectedAt={a.detectedAt} />
+                {aiOn && a.status !== "RESOLVED" && (
+                  <div className="mt-2">
+                    <AskAi kind="alert" id={a.id} />
+                  </div>
+                )}
               </div>
               {canManage && a.status !== "RESOLVED" && <AlertActions alertId={a.id} status={a.status} />}
             </div>

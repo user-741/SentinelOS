@@ -6,6 +6,8 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { formatDateTime, enumLabel, relativeTime } from "@/lib/format";
 import { slaState, SLA_TEXT, type SlaState } from "@/lib/sla";
+import { AskAi } from "@/components/ask-ai";
+import { getAi } from "@/lib/ai";
 import { idSchema } from "@/lib/validation";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 import { CommentBox, TicketControls } from "../ticket-forms";
@@ -35,6 +37,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
   const manage = can(user.role, "tickets:manage");
   const employees = manage ? await prisma.employee.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [];
   const sla = slaState(t);
+  const aiOn = manage && !!(await getAi())?.enabled;
   const SOURCE: Record<string, string> = { CONSOLE: "", PORTAL: "from the staff portal", EMAIL: "by email", ALERT: "from an alert", AUTOMATION: "by an automation" };
 
   return (
@@ -113,6 +116,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
                   <p className="mt-0.5 whitespace-pre-wrap text-sm">{c.body}</p>
                 </div>
               ))}
+              {aiOn && t.requester && t.status !== "CLOSED" && <AskAi kind="ticket" id={t.id} />}
               {manage && <CommentBox ticketId={t.id} requesterName={t.requester?.name ?? null} />}
             </CardContent>
           </Card>

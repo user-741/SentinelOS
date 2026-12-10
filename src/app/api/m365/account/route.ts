@@ -32,7 +32,7 @@ export const GET = handler(async (req: Request) => {
 export const POST = handler(async (req: Request) => {
   assertSameOrigin(req);
   const user = await requirePermission("commands:execute");
-  const { upn, action, confirm } = await parseJson(req, z.object({ upn: upnSchema, action: z.enum(["block", "unblock", "revoke"]), confirm: z.literal(true) }).strict());
+  const { upn, action } = await parseJson(req, z.object({ upn: upnSchema, action: z.enum(["block", "unblock", "revoke"]), confirm: z.literal(true) }).strict());
   if (action === "block" && !can(user.role, "commands:destructive")) throw new HttpError(403, "Only administrators can block sign-in");
   const account = await lookupAccount(upn).catch(asHttp);
   if (!account.found || !account.id) throw new HttpError(404, "Account not found");
