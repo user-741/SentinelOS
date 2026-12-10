@@ -8,6 +8,13 @@ $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Please run this as administrator.' -ForegroundColor Red; return }
 try { Unregister-ScheduledTask -TaskName 'SentinelOS Agent Watchdog' -Confirm:$false } catch { }
 try { Unregister-ScheduledTask -TaskName 'SentinelOS Agent' -Confirm:$false } catch { }
+# If the PC was isolated, give it its network back before the agent goes.
+try {
+  Get-NetFirewallRule -PolicyStore localhost -Group 'SentinelOS isolation' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+  if (Test-Path (Join-Path $env:ProgramData 'SentinelOS\Agent\isolation.json')) {
+    Set-NetFirewallProfile -PolicyStore localhost -Profile Domain, Private, Public -Enabled NotConfigured -DefaultInboundAction NotConfigured -DefaultOutboundAction NotConfigured -AllowLocalFirewallRules NotConfigured -AllowLocalIPsecRules NotConfigured
+  }
+} catch { }
 # The "Get IT help" shortcut and the staff portal certificate, if the agent added them.
 foreach ($f in @((Join-Path $env:PUBLIC 'Desktop\Get IT help.url'), (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Get IT help.url'))) { if (Test-Path $f) { Remove-Item $f -Force } }
 try {

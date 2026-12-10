@@ -32,9 +32,11 @@ export async function queueOnDevices(o: QueueOptions) {
   if (!checked.ok) throw new HttpError(422, checked.error);
   const devices = await prisma.device.findMany({
     where: { id: { in: [...new Set(o.deviceIds)] } },
-    select: { id: true, hostname: true, credential: { select: { revokedAt: true } } },
+    select: { id: true, hostname: true, platform: true, credential: { select: { revokedAt: true } } },
   });
-  const ok = devices.filter((d) => d.credential && !d.credential.revokedAt);
+  // A script only runs on the platforms it was written for (PowerShell on Windows, shell on Linux and Mac).
+  const platforms = template.platforms?.length ? template.platforms : ["windows"];
+  const ok = devices.filter((d) => d.credential && !d.credential.revokedAt && platforms.includes(d.platform));
   const skipped = devices.filter((d) => !ok.includes(d)).map((d) => d.hostname);
   if (ok.length)
     await prisma.commandExecution.createMany({
@@ -84,7 +86,7 @@ export async function finishWorkflowRuns() {
 }
 
 /** Templates that change what's installed: the next check-in should send a fresh inventory. */
-const CHANGES_INVENTORY = new Set(["install-windows-updates", "install-winget-package", "uninstall-winget-package", "install-msi", "uninstall-msi", "enable-remote-desktop", "disable-remote-desktop", "defender-quick-scan", "defender-full-scan", "defender-update", "repair-agent", "uninstall-windows-update", "fix-windows-update", "fix-clock", "repair-system-files"]);
+const CHANGES_INVENTORY = new Set(["install-windows-updates", "install-winget-package", "uninstall-winget-package", "install-msi", "uninstall-msi", "enable-remote-desktop", "disable-remote-desktop", "defender-quick-scan", "defender-full-scan", "defender-update", "repair-agent", "uninstall-windows-update", "fix-windows-update", "fix-clock", "repair-system-files", "set-safe-dns", "app-block-set", "app-block-clear"]);
 
 /** Runs after a command finishes: stores update scans, asks for a fresh inventory, queues a rescan. */
 export async function onJobFinished(job: { id: string; deviceId: string; requestedById: string; status: string; stdout: string | null; template: { key: string } }) {
@@ -107,5 +109,8 @@ export async function onJobFinished(job: { id: string; deviceId: string; request
     // See what's left after installing.
     await queueOnDevices({ templateKey: "scan-windows-updates", deviceIds: [job.deviceId], requestedById: job.requestedById }).catch(() => {});
   }
+  // Show isolation straight away; the agent's next check-in confirms it.
+  if (key === "isolate-device") await prisma.device.update({ where: { id: job.deviceId }, data: { isolatedAt: new Date() } });
+  if (key === "release-isolation") await prisma.device.update({ where: { id: job.deviceId }, data: { isolatedAt: null } });
   await finishWorkflowRuns();
 }

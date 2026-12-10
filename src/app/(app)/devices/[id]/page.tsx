@@ -5,6 +5,7 @@ import { FIXES_FOR_ALERT, parseFixResult, RESULT_TEXT, showValue, TROUBLESHOOT_K
 import { RemoteDesktopButton } from "./remote-desktop";
 import { rdpState } from "@/lib/rdp";
 import { localNetworks } from "@/lib/local-networks";
+import { IsolationControls } from "./isolation";
 import { DeviceUpdateButtons } from "@/app/(app)/updates/update-actions";
 import { parseInstallResult } from "@/lib/updates";
 import { CategoryIcon, CATEGORY_LABEL, ChangesBeforeAlert } from "@/components/change-list";
@@ -79,6 +80,13 @@ export default async function DevicePage({ params, searchParams }: Props) {
     : [[], []];
 
   const tabHref = (t: Tab, extra = "") => `/devices/${id}?tab=${t}${extra}`;
+  const pendingIsolation =
+    (
+      await prisma.commandExecution.findFirst({
+        where: { deviceId: id, status: { in: ["QUEUED", "DISPATCHED", "RUNNING"] }, template: { key: { in: ["isolate-device", "release-isolation"] } } },
+        select: { template: { select: { key: true } } },
+      })
+    )?.template.key ?? null;
 
   return (
     <div className="mx-auto max-w-[1500px]">
@@ -114,6 +122,10 @@ export default async function DevicePage({ params, searchParams }: Props) {
           )}
         </div>
       </div>
+
+      {device.isolatedAt && (
+        <IsolationControls deviceId={id} hostname={device.hostname} isolatedSince={device.isolatedAt.toISOString()} pending={pendingIsolation} canIsolate={can(user.role, "commands:destructive")} canRelease={can(user.role, "commands:execute")} />
+      )}
 
       <nav className="mb-4 flex overflow-x-auto border-b scrollbar-thin" aria-label="Device sections">
         {TABS.map(([k, label]) => (
@@ -236,6 +248,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
         <div className="space-y-4">
           <PostureTab posture={device.posture as PostureReport | null} reportedAt={device.postureAt} />
           <ThreatsAndAdmins posture={device.posture as PostureReport | null} />
+          {!device.isolatedAt && device.platform === "windows" && <IsolationControls deviceId={id} hostname={device.hostname} isolatedSince={null} pending={pendingIsolation} canIsolate={can(user.role, "commands:destructive")} canRelease={can(user.role, "commands:execute")} />}
           <UpdatesSection id={id} scannedAt={device.updatesScannedAt} canRun={can(user.role, "commands:execute")} />
         </div>
       )}

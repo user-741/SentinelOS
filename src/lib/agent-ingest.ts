@@ -59,7 +59,14 @@ export function deviceFieldsFromFacts(f: Facts) {
   };
 }
 
-type KnownDevice = { id: string; hostname: string; lastSeenAt?: Date | null; posture?: unknown } & DeviceFacts;
+type KnownDevice = { id: string; hostname: string; lastSeenAt?: Date | null; posture?: unknown; isolatedAt?: Date | null } & DeviceFacts;
+
+/** The agent is the source of truth for isolation (it may have released itself when time ran out). */
+function isolationFrom(since: string | null | undefined, current: Date | null | undefined): Date | null {
+  if (!since) return null;
+  const d = new Date(since);
+  return Number.isNaN(d.getTime()) ? (current ?? new Date()) : d;
+}
 
 export async function recordCheckin(device: KnownDevice, agentVersion: string, facts: Facts, metrics: Metrics, inventory?: Inventory, posture?: unknown, agentHealth?: AgentHealth, seenFrom?: string | null) {
   const now = new Date();
@@ -74,7 +81,7 @@ export async function recordCheckin(device: KnownDevice, agentVersion: string, f
   // transaction has to wait for a free connection to start, while single queries simply queue.
   await prisma.device.update({
     where: { id: device.id },
-    data: { ...deviceFieldsFromFacts(facts), agentVersion, lastSeenAt: now, ...(posture !== undefined ? { posture: posture as never, postureAt: now } : {}), ...(agentHealth ? { agentHealth: agentHealth as never } : {}), ...(seenFrom ? { lastSeenFrom: seenFrom } : {}) },
+    data: { ...deviceFieldsFromFacts(facts), agentVersion, lastSeenAt: now, ...(posture !== undefined ? { posture: posture as never, postureAt: now } : {}), ...(agentHealth ? { agentHealth: agentHealth as never, isolatedAt: isolationFrom(agentHealth.isolatedSince, device.isolatedAt) } : {}), ...(seenFrom ? { lastSeenFrom: seenFrom } : {}) },
   });
   await prisma.deviceHeartbeat.create({ data: { deviceId: device.id, receivedAt: now, agentVersion, uptimeSec: facts.uptimeSec ?? null } });
   await prisma.deviceMetric.create({

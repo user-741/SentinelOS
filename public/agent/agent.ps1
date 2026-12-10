@@ -461,7 +461,37 @@ function Get-AgentHealth {
     repairs        = @(Get-RecentRepairs)
     psVersion      = [string]$PSVersionTable.PSVersion
     backgroundJobs = @(Get-ChildItem (Join-Path $Root 'jobs\bg') -Directory -ErrorAction SilentlyContinue).Count
+    isolatedSince  = $(if (Test-Path $IsolationFile) { try { [string](Get-Content $IsolationFile -Raw | ConvertFrom-Json).since } catch { 'unknown' } } else { $null })
   }
+}
+
+# --- Isolation -------------------------------------------------------------------------------------
+$IsolationFile = Join-Path $Root 'isolation.json'
+
+# Undoes "Isolate this PC": removes the SentinelOS firewall rules and restores the local policy's profile
+# settings saved when it was isolated. Used when the time limit runs out and when the agent is removed.
+function Clear-Isolation([string]$Why) {
+  if (-not (Test-Path $IsolationFile)) { return }
+  $saved = $null
+  try { $saved = Get-Content $IsolationFile -Raw | ConvertFrom-Json } catch { }
+  Get-NetFirewallRule -PolicyStore localhost -Group 'SentinelOS isolation' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+  foreach ($p in @('Domain', 'Private', 'Public')) {
+    $a = @{ PolicyStore = 'localhost'; Profile = $p }
+    foreach ($f in @('Enabled', 'DefaultInboundAction', 'DefaultOutboundAction', 'AllowLocalFirewallRules', 'AllowLocalIPsecRules')) {
+      $v = 'NotConfigured'
+      if ($saved -and $saved.profiles -and $saved.profiles.$p -and $saved.profiles.$p.$f) { $v = [string]$saved.profiles.$p.$f }
+      $a[$f] = $v
+    }
+    Set-NetFirewallProfile @a
+  }
+  Remove-Item $IsolationFile -Force -ErrorAction SilentlyContinue
+  Write-Log "Released from isolation: $Why"
+}
+
+function Test-IsolationExpiry {
+  if (-not (Test-Path $IsolationFile)) { return }
+  try { $i = Get-Content $IsolationFile -Raw | ConvertFrom-Json } catch { return }
+  if ($i.until -and ([datetime]$i.until).ToUniversalTime() -lt (Get-Date).ToUniversalTime()) { Clear-Isolation 'the time limit ran out' }
 }
 
 # --- Staff portal ("Get IT help") ------------------------------------------------------------------
@@ -513,6 +543,7 @@ function Sync-Portal($p) {
 function Remove-Agent([string]$Reason) {
   Write-Log "Removing agent: $Reason"
   try { Sync-Portal $null } catch { }
+  try { Clear-Isolation 'the agent was removed' } catch { }
   try { Unregister-ScheduledTask -TaskName $WatchdogTask -Confirm:$false } catch { & schtasks.exe /Delete /TN $WatchdogTask /F 2>&1 | Out-Null }
   try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false } catch { & schtasks.exe /Delete /TN $TaskName /F 2>&1 | Out-Null }
   Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c timeout /t 5 /nobreak >nul & rmdir /s /q `"$Root`"" -WindowStyle Hidden
@@ -556,6 +587,7 @@ try {
 
   if (-not (Test-Path $CredFile)) { Write-Log 'Not enrolled. Reinstall the agent from SentinelOS (Add device).'; exit 1 }
   $credential = Unprotect-Text ([IO.File]::ReadAllBytes($CredFile))
+  try { Test-IsolationExpiry } catch { Write-Log "Isolation time check failed: $($_.Exception.Message)" }
 
   # Once an hour, make sure the watchdog task is still there (each task repairs the other).
   if (-not $State['watchdogCheckedAt'] -or ((Get-Date) - [datetime]$State['watchdogCheckedAt']).TotalMinutes -ge 60) {

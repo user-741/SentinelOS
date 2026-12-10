@@ -10,7 +10,9 @@ import { activeThreats, agentProblems, protectionsOff, REMOTE_TOOLS, securitySco
 import { postureChecks } from "@/lib/posture";
 import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
-import { ApprovedTools, SecurityActions } from "./security-client";
+import { ApprovedTools, ProtectTools, SecurityActions } from "./security-client";
+import { parseFixResult, RESULT_TEXT } from "@/lib/fix-result";
+import { enumLabel } from "@/lib/format";
 
 export const metadata = { title: "Security Centre" };
 
@@ -26,6 +28,16 @@ export default async function SecurityPage() {
     }),
     prisma.deviceUpdate.groupBy({ by: ["deviceId"], where: { isSecurity: true }, _count: true }),
     prisma.appSetting.findUnique({ where: { key: "approvedRemoteTools" } }),
+  ]);
+  const PROTECT_KEYS = ["set-safe-dns", "block-websites", "app-block-set", "app-block-report", "app-block-clear", "isolate-device", "release-isolation"];
+  const [recent, isolated] = await Promise.all([
+    prisma.commandExecution.findMany({
+      where: { template: { key: { in: PROTECT_KEYS } } },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+      select: { id: true, status: true, stdout: true, stderr: true, createdAt: true, template: { select: { name: true } }, device: { select: { id: true, hostname: true } } },
+    }),
+    prisma.device.findMany({ where: { isolatedAt: { not: null } }, select: { id: true, hostname: true, isolatedAt: true } }),
   ]);
   const approved = (setting?.value as string[] | undefined) ?? [];
   const appsBy = new Map<string, string[]>();
@@ -214,8 +226,77 @@ export default async function SecurityPage() {
               </CardContent>
             </Card>
           </div>
+          {isolated.length > 0 && (
+            <Card className="border-crit/40">
+              <CardHeader>
+                <CardTitle>Isolated from the network</CardTitle>
+              </CardHeader>
+              <ul className="divide-y text-sm">
+                {isolated.map((d) => (
+                  <li key={d.id} className="flex items-center gap-2 px-4 py-2">
+                    <Link href={`/devices/${d.id}`} className="font-medium hover:text-primary">
+                      {d.hostname}
+                    </Link>
+                    <span className="text-xs text-muted-foreground">since {relativeTime(d.isolatedAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          <Card>
+            <CardHeader>
+              <CardTitle>Protect PCs</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ProtectTools canRun={canRun} />
+            </CardContent>
+          </Card>
+          {recent.length > 0 && (
+            <Card className="min-w-0">
+              <CardHeader>
+                <CardTitle>Recent protection results</CardTitle>
+              </CardHeader>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>PC</Th>
+                    <Th>What</Th>
+                    <Th>Result</Th>
+                    <Th>When</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recent.map((r) => {
+                    const fix = parseFixResult(r.stdout);
+                    return (
+                      <tr key={r.id}>
+                        <Td>
+                          <Link href={`/devices/${r.device.id}?tab=commands`} className="hover:text-primary">
+                            {r.device.hostname}
+                          </Link>
+                        </Td>
+                        <Td>{r.template.name}</Td>
+                        <Td className="max-w-[460px]">
+                          {fix ? (
+                            <span>
+                              <Badge tone={RESULT_TEXT[fix.result].tone}>{RESULT_TEXT[fix.result].label}</Badge> {fix.summary}
+                            </span>
+                          ) : r.status === "FAILED" || r.status === "TIMED_OUT" ? (
+                            <span className="text-crit">{(r.stderr ?? "").split("\n")[0].slice(0, 200) || enumLabel(r.status)}</span>
+                          ) : (
+                            <span className="text-muted-foreground">{enumLabel(r.status)}</span>
+                          )}
+                        </Td>
+                        <Td className="whitespace-nowrap text-muted-foreground">{relativeTime(r.createdAt)}</Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </Table>
+            </Card>
+          )}
           <p className="text-xs text-muted-foreground">
-            Security reports arrive with each PC&apos;s hourly inventory, and straight after a scan. Not yet included: blocking apps (AppLocker or Application Control), web filtering, and isolating a PC from the network.
+            Security reports arrive with each PC&apos;s hourly inventory, and straight after a scan. SentinelOS works with Microsoft Defender rather than replacing it. Isolate a single PC from its Security tab.
           </p>
         </>
       )}

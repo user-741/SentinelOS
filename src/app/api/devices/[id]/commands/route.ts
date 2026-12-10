@@ -14,8 +14,9 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = handler(async (_req: Request, ctx: Ctx) => {
   await requirePermission("commands:view");
   const deviceId = idSchema.parse((await ctx.params).id);
+  const platform = (await prisma.device.findUnique({ where: { id: deviceId }, select: { platform: true } }))?.platform ?? "windows";
   const [templates, history] = await Promise.all([
-    prisma.commandTemplate.findMany({ where: { isEnabled: true }, orderBy: [{ risk: "asc" }, { name: "asc" }], select: { key: true, name: true, description: true, parameters: true, risk: true, requiresConfirmation: true } }),
+    prisma.commandTemplate.findMany({ where: { isEnabled: true, platforms: { has: platform } }, orderBy: [{ risk: "asc" }, { name: "asc" }], select: { key: true, name: true, description: true, parameters: true, risk: true, requiresConfirmation: true } }),
     prisma.commandExecution.findMany({
       where: { deviceId },
       orderBy: { createdAt: "desc" },
@@ -36,12 +37,13 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
   if (!rateLimit(`cmd:${user.id}`, 30, 60_000).ok) throw new HttpError(429, "Too many commands. Wait a moment.");
   const input = await parseJson(req, body);
   const [device, template] = await Promise.all([
-    prisma.device.findUnique({ where: { id: deviceId }, select: { id: true, hostname: true, credential: { select: { revokedAt: true } } } }),
+    prisma.device.findUnique({ where: { id: deviceId }, select: { id: true, hostname: true, platform: true, credential: { select: { revokedAt: true } } } }),
     prisma.commandTemplate.findUnique({ where: { key: input.templateKey } }),
   ]);
   if (!device) throw new HttpError(404, "Device not found");
   if (!device.credential || device.credential.revokedAt) throw new HttpError(409, "This device has no active agent");
   if (!template || !template.isEnabled) throw new HttpError(422, "That command is not on the approved list");
+  if (!(template.platforms?.length ? template.platforms : ["windows"]).includes(device.platform)) throw new HttpError(422, `"${template.name}" doesn't run on ${device.platform === "macos" ? "a Mac" : device.platform === "linux" ? "Linux" : "Windows"}`);
   if (template.risk === "DESTRUCTIVE" && !can(user.role, "commands:destructive")) throw new HttpError(403, "Only administrators can run this command");
   if (template.requiresConfirmation && input.confirm !== true) throw new HttpError(428, "This command needs confirmation");
   const checked = validateParams(template.parameters as ParamSpec[], input.parameters);

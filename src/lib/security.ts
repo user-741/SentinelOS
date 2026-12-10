@@ -94,6 +94,7 @@ export type AgentHealth = {
   repairs?: { at: string | Date; what: string }[];
   psVersion?: string | null;
   backgroundJobs?: number | null;
+  isolatedSince?: string | null;
 };
 
 /** Plain-English problems with an agent, or [] if it's healthy. */
