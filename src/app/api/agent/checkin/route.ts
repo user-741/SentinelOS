@@ -4,7 +4,8 @@ import { handler, HttpError, parseJson } from "@/lib/api";
 import { checkinSchema } from "@/lib/agent-schema";
 import { authenticateAgent, recordCheckin } from "@/lib/agent-ingest";
 import { rateLimit } from "@/lib/rate-limit";
-import { AGENT_VERSION } from "@/lib/agent-config";
+import { AGENT_VERSION, agentEndpoint } from "@/lib/agent-config";
+import { clientIp } from "@/lib/auth/session";
 import { portalUrl } from "@/lib/tickets";
 
 /** Periodic agent check-in: facts, metrics, optional inventory and security posture. */
@@ -12,7 +13,8 @@ export const POST = handler(async (req: Request) => {
   const device = await authenticateAgent(req);
   if (!rateLimit(`checkin:${device.id}`, 30, 60_000).ok) throw new HttpError(429, "Checking in too often");
   const body = await parseJson(req, checkinSchema);
-  await recordCheckin(device, body.agentVersion, body.facts, body.metrics, body.inventory, body.posture, body.agentHealth as never);
+  const from = (await clientIp())?.replace(/^::ffff:/, "") ?? null;
+  await recordCheckin(device, body.agentVersion, body.facts, body.metrics, body.inventory, body.posture, body.agentHealth as never, from && /^\d{1,3}(\.\d{1,3}){3}$/.test(from) ? from : null);
   const [pendingJobs, helpdesk] = await Promise.all([
     prisma.commandExecution.count({ where: { deviceId: device.id, status: "QUEUED" } }),
     prisma.appSetting.findUnique({ where: { key: "helpdesk" } }),
@@ -25,6 +27,8 @@ export const POST = handler(async (req: Request) => {
     pendingJobs,
     latestAgentVersion: AGENT_VERSION,
     // "Get IT help": trust the desktop app's portal certificate and add a shortcut, or remove both.
+    // The console's current addresses (new IP, VPN). The agent adds them to its list; the pin stays the same.
+    servers: agentEndpoint()?.urls ?? [],
     portal: shortcut && url ? { enabled: true, url, cert: process.env.SENTINEL_PORTAL_CERT || null } : { enabled: false },
     // Ask for a full inventory every hour (it feeds the change timeline), or immediately if we have none yet.
     inventoryWanted:

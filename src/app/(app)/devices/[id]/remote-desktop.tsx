@@ -17,6 +17,8 @@ export function RemoteDesktopButton({ deviceId, hostname, state, canEnable }: { 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [reason, setReason] = useState("");
+  const [address, setAddress] = useState(state.available ? (state.address ?? "") : "");
+  const choice = state.available ? state.choices.find((c) => c.address === address) : undefined;
 
   async function turnOn() {
     setBusy(true);
@@ -35,7 +37,7 @@ export function RemoteDesktopButton({ deviceId, hostname, state, canEnable }: { 
     setBusy(true);
     setMsg(null);
     try {
-      const res = await fetch(`/api/devices/${deviceId}/remote`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason }) });
+      const res = await fetch(`/api/devices/${deviceId}/remote`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason, address: address || undefined }) });
       if (!res.ok) {
         const b = await res.json().catch(() => ({}));
         return setMsg({ ok: false, text: b.error ?? `Couldn't start (${res.status})` });
@@ -76,9 +78,27 @@ export function RemoteDesktopButton({ deviceId, hostname, state, canEnable }: { 
             <p>This PC hasn&apos;t reported an IP address yet.</p>
           ) : (
             <>
+              {state.choices.length > 1 ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="rdp-addr">Connect over</Label>
+                  <select id="rdp-addr" value={address} onChange={(e) => setAddress(e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2.5">
+                    {state.choices.map((c) => (
+                      <option key={c.address} value={c.address}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
               <p>
-                Connects to <span className="font-mono">{state.address}{state.port !== 3389 ? `:${state.port}` : ""}</span>. You need to be on the same network or VPN, and to sign in with an account on that PC (for example its local administrator, or your domain account).
+                Connects to <span className="font-mono">{address}{state.port !== 3389 ? `:${state.port}` : ""}</span>. {choice?.reason ?? ""} Sign in with an account on that PC (for example its local administrator, or your domain account).
               </p>
+              {choice?.kind === "public" && <p className="text-crit">Don&apos;t open Remote Desktop to the internet. Use a VPN.</p>}
+              {state.choices.every((c) => c.kind !== "vpn") && (
+                <p className="text-xs text-muted-foreground">
+                  For PCs away from the office, put this computer and the PC on the same VPN (Tailscale, Headscale, NetBird, ZeroTier or WireGuard). SentinelOS then picks the VPN address automatically.
+                </p>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="rdp-reason">Reason (recorded in the audit log)</Label>
                 <Input id="rdp-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Helping Sam with Outlook" maxLength={300} />

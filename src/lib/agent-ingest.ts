@@ -53,12 +53,15 @@ export function deviceFieldsFromFacts(f: Facts) {
     freeDiskBytes: big(f.freeDiskBytes) ?? null,
     ipAddress: f.ipAddress ?? null,
     macAddress: f.macAddress ?? null,
+    ...(f.addresses ? { addresses: f.addresses } : {}),
+    vpnName: f.vpnName ?? null,
+    platform: f.platform ?? "windows",
   };
 }
 
 type KnownDevice = { id: string; hostname: string; lastSeenAt?: Date | null; posture?: unknown } & DeviceFacts;
 
-export async function recordCheckin(device: KnownDevice, agentVersion: string, facts: Facts, metrics: Metrics, inventory?: Inventory, posture?: unknown, agentHealth?: AgentHealth) {
+export async function recordCheckin(device: KnownDevice, agentVersion: string, facts: Facts, metrics: Metrics, inventory?: Inventory, posture?: unknown, agentHealth?: AgentHealth, seenFrom?: string | null) {
   const now = new Date();
   // Compare with what this device reported last time. A device's first check-in is the baseline.
   const changes: Change[] = [];
@@ -71,7 +74,7 @@ export async function recordCheckin(device: KnownDevice, agentVersion: string, f
   // transaction has to wait for a free connection to start, while single queries simply queue.
   await prisma.device.update({
     where: { id: device.id },
-    data: { ...deviceFieldsFromFacts(facts), agentVersion, lastSeenAt: now, ...(posture !== undefined ? { posture: posture as never, postureAt: now } : {}), ...(agentHealth ? { agentHealth: agentHealth as never } : {}) },
+    data: { ...deviceFieldsFromFacts(facts), agentVersion, lastSeenAt: now, ...(posture !== undefined ? { posture: posture as never, postureAt: now } : {}), ...(agentHealth ? { agentHealth: agentHealth as never } : {}), ...(seenFrom ? { lastSeenFrom: seenFrom } : {}) },
   });
   await prisma.deviceHeartbeat.create({ data: { deviceId: device.id, receivedAt: now, agentVersion, uptimeSec: facts.uptimeSec ?? null } });
   await prisma.deviceMetric.create({

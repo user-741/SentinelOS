@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { can, PERMISSIONS } from "@/lib/auth/rbac";
 
 describe("RBAC", () => {
-  it("admins hold every permission", () => {
-    for (const p of Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[]) expect(can("ADMIN", p)).toBe(true);
+  it("admins hold every permission except using the staff portal", () => {
+    for (const p of Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[]) expect(can("ADMIN", p)).toBe(p !== "portal:use");
+  });
+  it("staff accounts can only use the portal", () => {
+    for (const p of Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[]) expect(can("STAFF", p)).toBe(p === "portal:use");
   });
   it("technicians can troubleshoot but not manage users, audit or destructive commands", () => {
     expect(can("TECHNICIAN", "devices:update")).toBe(true);

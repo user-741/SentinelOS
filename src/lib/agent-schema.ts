@@ -26,6 +26,10 @@ export const factsSchema = z.object({
   freeDiskBytes: bytes.optional(),
   ipAddress: optStr(64),
   macAddress: optStr(32),
+  addresses: arr(z.object({ ip: z.string().regex(/^\d{1,3}(\.\d{1,3}){3}$/), iface: optStr(120) }), 16).optional(),
+  vpnName: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.string().trim().max(253).regex(/^[A-Za-z0-9.-]+$/).optional()),
+  /** windows | linux | macos. Windows agents before 0.6 don't send it. */
+  platform: z.enum(["windows", "linux", "macos"]).optional(),
   uptimeSec: z.coerce.number().int().min(0).max(1e9).optional(),
 });
 

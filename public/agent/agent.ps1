@@ -59,6 +59,20 @@ function Get-Servers {
   return $list
 }
 
+# Saves the console's current addresses (for example a new IP or a VPN address), keeping the old ones
+# as fallbacks. The certificate pin doesn't change, so a new address can't point somewhere else.
+function Update-Servers($servers) {
+  $new = @($servers | Where-Object { ([string]$_) -match '^https://[A-Za-z0-9.\-\[\]:]+:\d{1,5}$' } | ForEach-Object { [string]$_ })
+  if (-not $new.Count) { return }
+  $merged = @()
+  foreach ($s in ($new + @($Config.servers))) { if ($s -and $merged -notcontains $s) { $merged += [string]$s } }
+  $merged = @($merged | Select-Object -First 10)
+  if ((@($Config.servers) -join '|') -eq ($merged -join '|')) { return }
+  $Config.servers = $merged
+  $Config | ConvertTo-Json | Set-Content -Path $ConfigFile -Encoding UTF8
+  Write-Log "Console addresses updated: $($merged -join ', ')"
+}
+
 function Send-Json([string]$Path, $Object, [string]$Credential) {
   $json = if ($null -eq $Object) { '{}' } else { ConvertTo-Json -InputObject $Object -Depth 8 -Compress }
   $bytes = [Text.Encoding]::UTF8.GetBytes($json)
@@ -106,6 +120,17 @@ function Get-Facts {
   if ($cv -and $cv.UBR) { $build = "$build.$($cv.UBR)" }
   $ip = $null
   if ($nic) { $ip = @($nic.IPAddress) | Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}$' } | Select-Object -First 1 }
+  # Every IPv4 address with its adapter, so the console can use a VPN address when the PC is away.
+  $addresses = @(Get-Safe { Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop | Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' } | Select-Object -First 12 | ForEach-Object { @{ ip = [string]$_.IPAddress; iface = [string]$_.InterfaceAlias } } } @())
+  # Tailscale's MagicDNS name, if Tailscale is installed and connected.
+  $vpnName = $null
+  $ts = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+  if (Test-Path $ts) {
+    $vpnName = Get-Safe {
+      $j = (& $ts status --json 2>$null | Out-String) | ConvertFrom-Json
+      if ($j.BackendState -eq 'Running' -and $j.Self.DNSName) { ([string]$j.Self.DNSName).TrimEnd('.') } else { $null }
+    }
+  }
   @{
     hostname       = $env:COMPUTERNAME
     osName         = ($os.Caption -replace '^Microsoft\s+', '').Trim()
@@ -121,6 +146,8 @@ function Get-Facts {
     freeDiskBytes  = [double]$disk.FreeSpace
     ipAddress      = $ip
     macAddress     = $(if ($nic) { [string]$nic.MACAddress } else { $null })
+    addresses      = $addresses
+    vpnName        = $vpnName
     uptimeSec      = [int]((Get-Date) - $os.LastBootUpTime).TotalSeconds
   }
 }
@@ -554,6 +581,7 @@ try {
   elseif ($r.Body.inventoryWanted) { $State['inventoryWanted'] = $true }
   Save-State
   try { Sync-Portal $r.Body.portal } catch { Write-Log "Get IT help setup failed: $($_.Exception.Message)" }
+  try { Update-Servers $r.Body.servers } catch { Write-Log "Could not update console addresses: $($_.Exception.Message)" }
   Update-BackgroundJobs $credential
   if ($r.Body.pendingJobs -gt 0) { Invoke-Jobs $credential }
   Update-Agent ([string]$r.Body.latestAgentVersion)

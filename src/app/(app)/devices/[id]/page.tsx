@@ -4,6 +4,7 @@ import { FixButton } from "./fix-button";
 import { FIXES_FOR_ALERT, parseFixResult, RESULT_TEXT, showValue, TROUBLESHOOT_KEYS } from "@/lib/fix-result";
 import { RemoteDesktopButton } from "./remote-desktop";
 import { rdpState } from "@/lib/rdp";
+import { localNetworks } from "@/lib/local-networks";
 import { DeviceUpdateButtons } from "@/app/(app)/updates/update-actions";
 import { parseInstallResult } from "@/lib/updates";
 import { CategoryIcon, CATEGORY_LABEL, ChangesBeforeAlert } from "@/components/change-list";
@@ -104,7 +105,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
         </div>
         <div className="flex flex-wrap gap-2">
           {can(user.role, "remote:connect") && (
-            <RemoteDesktopButton deviceId={id} hostname={device.hostname} state={rdpState(device)} canEnable={can(user.role, "commands:execute")} />
+            <RemoteDesktopButton deviceId={id} hostname={device.hostname} state={rdpState(device, localNetworks())} canEnable={can(user.role, "commands:execute")} />
           )}
           {can(user.role, "commands:execute") && (
             <Link href={tabHref("commands")} className="inline-flex h-9 items-center gap-2 rounded-md border bg-accent px-3 text-sm hover:bg-muted">

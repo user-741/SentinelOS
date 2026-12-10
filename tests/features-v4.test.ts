@@ -128,8 +128,8 @@ describe("software packages", () => {
 describe("Remote Desktop", () => {
   it("is unavailable on Windows Home", () => expect(rdpState({ osName: "Windows 11 Home", ipAddress: "10.0.0.5", posture: null }).available).toBe(false));
   it("reads whether it's on and which port", () => {
-    expect(rdpState({ osName: "Windows 11 Pro", ipAddress: "10.0.0.5", posture: { remoteDesktop: { enabled: true, port: 3390 } } })).toEqual({ available: true, enabled: true, port: 3390, address: "10.0.0.5" });
-    expect(rdpState({ osName: "Windows 11 Pro", ipAddress: "10.0.0.5", posture: {} })).toEqual({ available: true, enabled: false, port: 3389, address: "10.0.0.5" });
+    expect(rdpState({ osName: "Windows 11 Pro", ipAddress: "10.0.0.5", posture: { remoteDesktop: { enabled: true, port: 3390 } } })).toMatchObject({ available: true, enabled: true, port: 3390, address: "10.0.0.5" });
+    expect(rdpState({ osName: "Windows 11 Pro", ipAddress: "10.0.0.5", posture: {} })).toMatchObject({ available: true, enabled: false, port: 3389, address: "10.0.0.5" });
   });
   it("writes a .rdp file that asks for credentials", () => {
     const f = rdpFile("10.0.0.5", 3389);
