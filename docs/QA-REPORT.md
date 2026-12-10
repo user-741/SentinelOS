@@ -1,4 +1,42 @@
-# QA report: SentinelOS 0.5.1
+# QA report: SentinelOS 0.6.0
+
+Date: 10 December 2026. Tested on Linux, using the same code as the Windows build. The PowerShell parts of 0.6 (isolation, safe DNS, website and app blocking, the portal shortcut, VPN addresses) have not run on a real Windows PC yet; see "Not yet tested on Windows" below.
+
+## 0.6.0 results
+
+| Test | Result |
+|---|---|
+| Unit tests (`npm test`) | **217 passed**, 6 skipped (database integration tests that need a separate database) |
+| Earlier end-to-end suites (agent, two-step, features, 0.5) | **60, 25, 60 and 55 passed**, no failures |
+| Helpdesk suite (`helpdesk-e2e.mjs`): staff invite and sign-in, portal port isolation, staff seeing only their own tickets, replies vs internal notes, SLAs and pausing, requester emails through a local SMTP server, email-to-ticket through a local IMAP server (Dovecot), the "Get IT help" setting | **65 / 65 passed** |
+| Microsoft 365 suite (`m365-e2e.mjs`) against a fake Microsoft Graph server: setup errors in plain words, account checks, unblock, sign out everywhere, administrator-only block, synced accounts sent to AD | **23 / 23 passed** |
+| 0.6 suite (`v6-e2e.mjs`): VPN addresses and Connect over, refusing addresses the PC didn't report, isolate and release, protection actions with unsafe input refused, reports (run, group, save, CSV export with formula protection, delete) | **29 / 29 passed** |
+| AI assistant suite (`ai-e2e.mjs`) against a fake Ollama server: off by default, clear errors for a wrong address or missing model, ticket drafts, PC summaries, alert explanations, audit log, signed-out requests refused | **22 / 22 passed** |
+| Mac and Linux agent suite (`linux-agent-e2e.mjs`), installing the real agent on Ubuntu 24.04 as root: pinned download, a different key refused, private files, check-in, software and processes, scripts with parameters, unsafe parameters and Windows or Mac scripts refused, self-update, removal uninstalling the agent | **23 / 23 passed** |
+| Upgrade of the 0.5 test database to 0.6 (two migrations, data kept) | Passed |
+| Accessibility scan (axe-core, WCAG 2.1 AA) of the new and changed screens: Reports, Security, Settings, a device, its Commands tab, a ticket, the Overdue view, Directory, Audit, the portal sign-in, portal home and a portal ticket | **0 issues** after one fix (the report preview can now be scrolled with the keyboard) |
+| Type check, ESLint, production build | Clean |
+
+### Load test (0.6)
+
+The database already held about 4,100 PCs (600,000 installed-app rows) from earlier tests, on the same 2-core machine.
+
+| Step | Requests | Failures | Median | 95th percentile | Rate |
+|---|---|---|---|---|---|
+| Enrol 300 agents | 300 | 0 | 0.4 s | 1.0 s | 98 a second |
+| Full inventory check-ins | 600 | 0 | 2.3 to 2.5 s | 2.6 to 2.9 s | 20 a second |
+| Normal check-ins, 3 rounds, nothing else running | 900 | 0 | 0.26 to 0.29 s | 0.35 s | 170 to 186 a second |
+| Normal check-ins while 50 technicians reload pages non-stop | 900 | 0 | 7.7 to 8.0 s | 8.8 to 16 s | 5 to 6 a second |
+
+Check-ins on their own are faster than in 0.5. With 50 people reloading pages as fast as they can, the 2-core machine runs out of CPU, mostly on the Software page searching 600,000 rows (1.2 s per search). That's an extreme test: a team of a few technicians doesn't come close. For more than about 1,000 PCs and a large team, run SentinelOS as a server on a bigger machine.
+
+### Not yet tested on Windows
+
+The new PowerShell needs a real Windows 10 or 11 PC before release: isolate and release (and the automatic undo if the console can't be reached), safe DNS, website blocking, app blocking in audit and enforce mode, the app-block report, the "Get IT help" shortcut and certificate, VPN addresses with Tailscale, and the agent's new version check. The macOS agent has been reviewed but not run on a Mac.
+
+---
+
+# Earlier results: SentinelOS 0.5.1
 
 Date: 9 December 2026. Tested on Linux, using the same code as the Windows build, plus the earlier Windows start-up fixes confirmed from the Windows logs.
 

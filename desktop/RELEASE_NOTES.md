@@ -1,4 +1,16 @@
-SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and run it.
+SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and run it. It also monitors Macs and Linux computers.
+
+**What's new in 0.6.0**
+- **Staff portal:** staff raise and follow their own tickets on your network, from an invite link or a "Get IT help" desktop shortcut.
+- **Email to ticket:** emails to your helpdesk mailbox become tickets, and replies go on the right ticket. People get an email when their ticket is created, answered and resolved.
+- **Ticket deadlines (SLAs):** time to first reply and to resolve for each priority, in your working hours, with an Overdue view and warnings.
+- **Microsoft 365:** check why someone can't sign in to Microsoft 365, unblock them or sign them out everywhere.
+- **Outside the office:** reach PCs over your own VPN (Tailscale, NetBird, ZeroTier, WireGuard). Remote desktop picks the right address.
+- **Protection:** cut an infected PC off the network, turn on safe-browsing DNS, block websites, and block apps (audit first).
+- **Reports:** build, save and share your own reports and download them as CSV.
+- **AI assistant (optional):** explain alerts, summarise PCs and draft ticket replies with a free model on your own computer (Ollama). Nothing goes to an AI company.
+- **Mac and Linux:** add Macs and Linux computers with one Terminal command.
+- The isolation, blocking, shortcut and VPN parts haven't been tried on a real Windows PC yet. Test them on one PC before using them widely.
 
 **Fixed in 0.5.1**
 - Buttons that save something no longer leave the old data on screen. Acknowledging alerts, changing tickets, deactivating employees and the rest now update the page straight away, and stay busy until they have.

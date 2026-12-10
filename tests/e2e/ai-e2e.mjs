@@ -67,8 +67,8 @@ async function main() {
   check("the prompt has the ticket", p.includes("Laptop keeps freezing") && p.includes("Ada"));
   check("the prompt asks it not to mention passwords", /never ask for or mention passwords/i.test(p));
 
-  const dev = (await req("GET", "/api/devices?pageSize=1")).json;
-  const device = dev?.devices?.[0] ?? dev?.items?.[0];
+  const dev = (await req("GET", "/api/devices?sort=lastSeen&dir=desc")).json;
+  const device = dev?.rows?.[0];
   if (device) {
     r = await req("POST", "/api/ai", { kind: "device", id: device.id });
     check("summarises a PC", r.status === 200 && prompts.at(-1).includes(device.hostname));

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0 (December 2026)
+
+Added
+- Staff portal: staff raise, follow and reply to their own tickets on your network (HTTPS port 47330), from an invite link or a "Get IT help" shortcut the agent can add.
+- Email to ticket: a helpdesk mailbox (IMAP) turns new emails into tickets and replies into comments. Requesters get emails when their ticket is created, answered and resolved.
+- Ticket SLAs: time to first reply and to resolve per priority, in working hours, paused while waiting on the requester, with an Overdue view and warnings to your alert channels. Replies and internal notes are now separate.
+- Microsoft 365 / Entra ID account checks on employee pages, with unblock sign-in and sign out everywhere (block is administrator-only).
+- Remote access outside the office through any VPN: agents report VPN addresses and learn new console addresses, and Remote desktop offers Connect over.
+- Protection: isolate a PC from the network (with automatic release), safe-browsing DNS, website blocking, and app blocking with AppLocker in audit or enforce mode.
+- Report builder with columns, filters, grouping, saved and shared reports, CSV download and eight ready-made reports.
+- Optional AI assistant using a local Ollama model: explain an alert, summarise a PC, draft a ticket reply.
+- Mac and Linux agent (bash) with pinned enrolment, health, software, processes, events (Linux), self-update, removal and nine Mac and Linux scripts.
+- Code signing options: Windows certificate store and Microsoft Artifact Signing, plus CODE_SIGNING.md.
+
+Changed
+- The agent has its own version number, so agents only download a new script when the script changed. 0.5.1 agents re-downloaded it every minute.
+- Device pages hide Windows-only tabs on Mac and Linux, and scripts are only offered for the systems they run on.
+
 ## 0.5.1 (December 2026)
 
 Fixed

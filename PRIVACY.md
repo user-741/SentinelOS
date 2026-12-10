@@ -18,6 +18,10 @@ Uninstalling the desktop app keeps your data folder. Delete it yourself if you w
 | GitHub (`api.github.com`) | At most every 6 hours, to see if a newer version exists | A normal web request with no information about you or your PCs. Turn it off in Settings, About, or set `SENTINEL_UPDATE_CHECK=0`. |
 | Email, Teams, Slack, Discord or webhooks | Only if you set up notifications | The alert, the PC's name and what changed on it, sent to the addresses you chose. |
 | Software you deploy | Only when you install an app | The PC downloads it from winget or from the https link you entered. |
+| Your helpdesk mailbox and email server | Only if you set up email-to-ticket or requester emails | SentinelOS reads new emails in the mailbox you chose (and marks them read), and sends ticket updates to the person who raised the ticket. |
+| Microsoft 365 (Microsoft Graph) | Only if you connect Microsoft 365, and only when a technician checks or changes an account | The account's email address, and the action (check, unblock, block, sign out everywhere). Microsoft returns the account's status, last sign-in, sign-in methods and licences, which are shown but not stored. |
+| Ollama (AI assistant) | Only if you turn the assistant on, and only when someone clicks Explain, Summarise or Draft | The alert, PC or ticket details shown on that page, sent to the Ollama address you set. Ollama runs on your own computer or server; SentinelOS warns you if the address isn't on your network. |
+| Safe-browsing DNS | Only on PCs where you turn it on | The PC asks Cloudflare's 1.1.1.2 or 1.1.1.3 DNS service for website addresses, like any DNS server. |
 
 ## What the agent collects from each PC
 
@@ -29,7 +33,12 @@ Every hour, and when you ask for a refresh:
 - Installed applications (name, version, publisher, install date), Windows services, and running processes (name, CPU and memory use).
 - Network adapters and their settings.
 - Up to 25 recent failed sign-ins and account lockouts from the Security event log (these include the account name and the device the attempt came from), and up to 25 recent system errors.
+- IPv4 addresses and adapter names, and the PC's name on a VPN (Tailscale) if it has one, so you can reach it outside the office.
 - Security status: Microsoft Defender settings and threats it found in the last 30 days (threat name, when, what it did, and the affected file path), firewall, BitLocker, pending restarts and recent updates, Remote Desktop settings, members of the local Administrators group, and whether the PC is joined to a domain.
+
+Mac and Linux computers report the same kind of facts, metrics, installed software, services and processes, and on Linux up to 50 system errors from the last hour. They don't report security checks yet.
+
+The staff portal stores each staff member's name, email address, a hashed password and the tickets and replies they write. Tickets that came in by email keep the sender's address, the subject and the text of the email. A short record of each email received (sender, subject, what was done with it) is kept for 90 days so the same email isn't added twice.
 
 When a technician runs an approved command, its output is stored with the command. For example, checking an Active Directory account stores what the domain controller reports about that account: whether it's enabled, locked or expired, when the password was last set, the number of recent wrong passwords and the account's groups.
 
@@ -42,7 +51,7 @@ When a technician runs an approved command, its output is stored with the comman
 
 ## Who can see it
 
-People you give an account in SentinelOS, according to their role (Administrator, Technician or Viewer). Every sign-in, change and command is in the audit log. API tokens can read what their owner can read, and nothing more.
+People you give an account in SentinelOS, according to their role (Administrator, Technician or Viewer). Staff with a portal account see only their own tickets and the replies to them, never internal notes or anything about PCs. Every sign-in, change and command is in the audit log. API tokens can read what their owner can read, and nothing more.
 
 ## Telling your users
 

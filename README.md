@@ -1,10 +1,10 @@
 # SentinelOS
 
-Monitor and support the Windows computers you look after, from one desktop app. See each PC's health, security and software, get alerted when something goes wrong, run approved fixes remotely, and track the work in tickets.
+Monitor and support the Windows computers you look after, from one desktop app. See each PC's health, security and software, get alerted when something goes wrong, run approved fixes remotely, and track the work in tickets. Macs and Linux computers can be added too.
 
 ![Getting started](docs/screenshots/02-getting-started.png)
 
-![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Windows 10 and 11](https://img.shields.io/badge/agents-Windows%2010%20%7C%2011%20%7C%20Server-0078d4)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Windows, Mac and Linux](https://img.shields.io/badge/agents-Windows%20%7C%20macOS%20%7C%20Linux-0078d4)
 
 ## What it does
 
@@ -17,19 +17,27 @@ Monitor and support the Windows computers you look after, from one desktop app. 
 | **Alerts** | Raised automatically for sustained high CPU or memory, low disk space, stopped critical services, and PCs that stop checking in. Acknowledge, assign, resolve, or turn into a ticket. Alerts close themselves when the problem clears, and thresholds are adjustable. |
 | **Troubleshoot** | One tab per PC with fixes for the problems people actually call about: websites won't load, no internet, printing stuck, Windows Update broken, wrong clock, damaged system files, disk full. Each fix checks first, changes only what's wrong, checks again and shows a before and after table, so you know it worked. Fixes that match a PC's open alerts are suggested at the top. |
 | **Remote commands** | Run approved PowerShell diagnostics (disk space, network tests, DNS, services, event logs, installed software, uptime) and see the output. Restarting a service or the PC asks for confirmation. Free-form scripts are never accepted. |
-| **Tickets** | A built-in helpdesk with priority, status, assignee, linked device and alerts, notes and history. Resolving a ticket requires a resolution note. |
+| **Tickets** | A built-in helpdesk with priority, status, assignee, linked device and alerts, replies and internal notes, and history. Resolving a ticket requires a resolution note. |
+| **Staff portal and email** | Staff raise and follow their own tickets in a simple portal on your network, from a "Get IT help" desktop shortcut the agent can add. Emails to your helpdesk mailbox become tickets, and replies land on the right ticket. The person gets an email when their ticket is created, answered and resolved. |
+| **Ticket deadlines (SLAs)** | Time to first reply and to resolve for each priority, counted in your working hours, paused while waiting on the requester. Tickets show when they're due, there's an Overdue view, and your alert channels hear about tickets about to go late. |
+| **Microsoft 365** | Check a person's Microsoft 365 / Entra ID account from their employee page: blocked or not, last sign-in, sign-in methods and licences, explained in plain words. Unblock sign-in or sign them out everywhere. Uses an app registration you create; passwords are never touched. |
 | **Windows updates** | See which PCs are missing security and other updates, then install them on one PC or many, with an optional restart after a 10-minute warning. Feature upgrades and drivers are never included. |
 | **Software** | Every application across all PCs, with versions and CSV export. Install or remove apps on PCs, groups or every PC from an app library: winget packages (common apps are one click) or MSI files from an https link, checked by SHA-256 before anything runs. |
 | **Automation** | Run an approved command on a schedule (every few hours, daily or on chosen days) or on a PC when an alert opens there, and optionally open a ticket: restart a critical service that stopped, free up disk space, run a full Defender scan when a threat is found, install security updates every Sunday. Every run is recorded. |
 | **Notifications** | Alerts by email, Microsoft Teams, Slack, Discord or any webhook, with what changed on the PC beforehand. Bursts of alerts arrive as one summary. |
-| **Remote desktop** | Connect to a PC's screen with Windows' own Remote Desktop over your network or VPN. SentinelOS can turn Remote Desktop on (with Network Level Authentication), opens Remote Desktop Connection for you, and records who connected and why. |
+| **Remote desktop** | Connect to a PC's screen with Windows' own Remote Desktop. SentinelOS can turn Remote Desktop on (with Network Level Authentication), opens Remote Desktop Connection for you, and records who connected and why. |
+| **Outside the office** | Works over any VPN you choose (Tailscale, NetBird, ZeroTier, WireGuard, Headscale). Agents report their VPN address and learn the console's new addresses, and Remote desktop offers the VPN address when a PC isn't on your network. Nothing is opened to the internet. |
 | **Security Centre** | Works with Microsoft Defender instead of replacing it. One page for threats Defender found and couldn't deal with, real-time protection or the firewall turned off, BitLocker, missing updates, unexpected local administrators, and remote access tools like AnyDesk or TeamViewer that your team hasn't approved. Start a Defender scan or definition update on many PCs at once. |
+| **Protection** | Isolate a PC that may be infected (only SentinelOS can still reach it, and it can release itself after some hours), turn on safe-browsing DNS, block websites, and block apps with AppLocker, in audit mode first. |
+| **Reports** | Build your own report on PCs, alerts, tickets, software, updates or changes: pick columns, filters and grouping, save it, share it with the team and download CSV. Eight ready-made reports to start from. |
+| **AI assistant (optional)** | Explains an alert and its likely cause, summarises a PC's health and drafts ticket replies, using a free model on your own computer or server through Ollama. Nothing goes to an AI company, and a person always checks and sends. |
+| **Mac and Linux** | A small agent for macOS 12+ and Linux reports health, alerts, installed software and processes, and runs Mac and Linux scripts (system information, disk usage, logs, updates, restart a service). |
 | **Active Directory** | Check why someone can't sign in: SentinelOS explains locked, disabled, expired and must-change-password accounts in plain words, names the device the wrong passwords came from, and offers the fix (unlock, enable, disable, require a new password at next sign-in). It runs through the agent on a domain controller or a PC with the AD tools, so no domain credentials ever reach SentinelOS, and it never sees or sets a password. |
 | **Employees** | Each person's page shows their PCs and how healthy they are, their tickets, open alerts, recent changes and their Windows account, in one place. Tickets can say who they're for. |
 | **API** | A read-only REST API for devices, alerts, tickets, changes, missing updates, software and employees, with paging, for Power BI, spreadsheets and your own scripts. Tokens are created in Settings, shown once and stored only as a hash. |
 | **Agent recovery** | A watchdog task puts the agent back if its task was deleted, turned off or stuck, and reports what it repaired. Each PC's page shows the agent's health: failed runs, the last error, run time and repairs. |
 | **Audit log** | Every sign-in, change and command, recorded with who did it, when, which device and whether it worked. Exportable to CSV. |
-| **Users and roles** | Administrator, Technician and Viewer roles, enforced on the server for every action. |
+| **Users and roles** | Administrator, Technician and Viewer roles, plus Staff for the portal, enforced on the server for every action. |
 | **Two-step sign-in** | Optional sign-in codes from an authenticator app (Microsoft Authenticator, Google Authenticator, Authy and others), with 10 one-time recovery codes. Administrators can reset it for someone who lost their phone. |
 | **Backup** | Automatic backups every 6 hours (the last 7 are kept), plus back up and restore by hand from the File menu. An administrator who forgot their password can be reset from the Help menu on the computer that runs SentinelOS. |
 
@@ -63,6 +71,8 @@ It does **not** record the screen or keystrokes, read personal files, look at br
 
 **Removing it:** remove the device in SentinelOS and the agent uninstalls itself at its next check-in. You can also run `C:\ProgramData\SentinelOS\Agent\uninstall.ps1` as administrator.
 
+**Mac and Linux:** in Add device, choose **Mac or Linux** and paste the command into Terminal. It needs `sudo`, plus curl, awk, sed and openssl, which every supported system has. The agent is a bash script in `/var/lib/sentinelos` (Linux, run every minute by a systemd timer or cron) or `/Library/Application Support/SentinelOS` (Mac, a launchd daemon). Like the Windows agent it only trusts your console's own key. Security checks, Remote Desktop, isolation, app blocking and Windows updates are Windows only for now.
+
 ## Security
 
 | | |
@@ -79,6 +89,10 @@ It does **not** record the screen or keystrokes, read personal files, look at br
 | API | Read-only. Tokens act with their owner's role, can expire, are stored as SHA-256 hashes, are rate limited and can be revoked. The API isn't reachable through the agent port. |
 | Browser attacks | The console only answers requests addressed to this computer, which blocks DNS-rebinding attacks from web pages, and every change must come from the console's own pages. |
 | Active Directory | Account checks and fixes run on your own domain-joined PC as approved commands with a validated user name. SentinelOS never handles a domain password or a user's password. |
+| Staff portal | Served on its own HTTPS port (47330) that allows only the portal's pages and actions. Staff accounts can only see and reply to their own tickets, never internal notes, devices or the console. Invite links are single-use and expire after 7 days. |
+| Microsoft 365 and email | The app secret and mailbox password are encrypted like the other secrets. Microsoft 365 permissions are the minimum needed, blocking sign-in is administrator-only, and every action is recorded. |
+| AI assistant | Off by default. It sends the alert, PC or ticket details only to the Ollama address you set, warns if that address isn't on your network, never includes credentials, and can't run anything. |
+| Isolation and blocking | Isolation keeps the connection to SentinelOS open and undoes itself if it would cut the PC off. App blocking refuses to touch PCs that already have AppLocker rules from someone else. |
 | Exports | CSV cells are protected against spreadsheet formula injection. |
 | Audit | Every privileged action is logged, and a failed audit write blocks the action. |
 
@@ -102,7 +116,7 @@ npm test                     # unit tests
 npm run desktop:build:win    # installer in desktop\dist
 ```
 
-To sign the app and installer, set `SIGN_PFX` (a .pfx code-signing certificate) and `SIGN_PASSWORD` before building. Unsigned installers work, but Windows SmartScreen warns about them.
+To sign the app and installer, see [CODE_SIGNING.md](CODE_SIGNING.md) (a free option for open source, Microsoft Artifact Signing, or a certificate on a token). Unsigned installers work, but Windows SmartScreen warns about them.
 
 Development with a separate PostgreSQL: copy `.env.example` to `.env` (set `SENTINEL_DATA_KEY`), then `npm run db:migrate`, `npm run db:seed` and `npm run dev`.
 
@@ -115,11 +129,16 @@ SentinelOS also runs as a normal web server (see `Dockerfile` and `docker-compos
 ## Tests
 
 ```powershell
-npm test                                   # 161 unit tests
+npm test                                   # 217 unit tests
 node tests/e2e/agent-e2e.mjs               # 60 end-to-end checks against a running app
 node tests/e2e/two-step-e2e.mjs            # 25 end-to-end checks of two-step sign-in
 node tests/e2e/features-e2e.mjs            # 60 end-to-end checks of updates, deployment, automation, notifications and remote desktop
 node tests/e2e/v5-e2e.mjs                  # 55 end-to-end checks of security, troubleshooting, Active Directory, employees and the API
+node tests/e2e/helpdesk-e2e.mjs            # 65 checks of the staff portal, SLAs and email (IMAP_PORT etc. for email-to-ticket)
+node tests/e2e/m365-e2e.mjs                # 23 checks of Microsoft 365 against a fake Graph server
+node tests/e2e/v6-e2e.mjs                  # 29 checks of VPN access, isolation, protection and reports
+node tests/e2e/ai-e2e.mjs                  # 22 checks of the AI assistant against a fake Ollama server
+sudo node tests/e2e/linux-agent-e2e.mjs    # 23 checks that install the real Mac and Linux agent on this Linux computer
 ```
 
 The end-to-end suite acts exactly like a real agent. It checks enrolment, code reuse, certificate pinning, check-ins with PowerShell-shaped data, compliance, the change timeline, alerts opening and closing, remote commands, tickets, CSV exports, and device removal. Set `EMAIL` and `PASSWORD` to an administrator account first. See [docs/QA-REPORT.md](docs/QA-REPORT.md) for the latest results, including the load tests.

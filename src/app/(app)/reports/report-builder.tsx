@@ -219,7 +219,7 @@ export function ReportBuilder({ initial, saved }: { initial: ReportConfig; saved
               {result.groups.length > 40 && <p className="pt-1 text-xs text-muted-foreground">And {result.groups.length - 40} more in the CSV.</p>}
             </div>
           ) : result && result.rows.length > 0 ? (
-            <div className="max-h-[560px] overflow-auto rounded-md border">
+            <div className="max-h-[560px] overflow-auto rounded-md border" tabIndex={0} role="region" aria-label="Report preview">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-surface">
                   <tr>

@@ -12,7 +12,7 @@ Only the latest release gets security fixes. The app tells you in its sidebar wh
 
 ## How SentinelOS is protected
 
-The Security section of the [README](README.md#security) explains the design: the console listens only on this computer, agents connect over HTTPS to a certificate pinned in their install command, only approved commands with validated parameters can run, every action is audited, and secrets are encrypted with Windows DPAPI.
+The Security section of the [README](README.md#security) explains the design: the console listens only on this computer, agents connect over HTTPS to a certificate pinned in their install command, only approved commands with validated parameters can run, every action is audited, and secrets are encrypted with Windows DPAPI. The staff portal has its own port that serves only the portal, and the Mac and Linux agent pins the console's public key with curl.
 
 ## Known issues in dependencies
 

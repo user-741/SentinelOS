@@ -201,8 +201,20 @@ Freshness is shown separately: **Live** (≤ 1.5 intervals), **Stale** (late but
 | Patch management (Windows Update API), software deployment (winget, MSI), automation (schedules, alert triggers), notifications (SMTP, Teams, Slack, Discord, webhooks), Remote Desktop via RDP | Done (0.4) |
 | Background jobs on the agent (long commands run detached, one at a time) | Done (0.4) |
 | Troubleshoot fixes with before and after checks, Security Centre on Microsoft Defender, Active Directory account checks, employee pages, read-only API, agent watchdog and health, automatic backups | Done (0.5) |
-| Entra ID, app and web blocking, device isolation, report builder, SLA tracking, self-service portal | Not started |
-| Browser-based remote screen (no RDP client), remote access from outside the network, code-signing certificate | Not started |
+| Staff portal (own HTTPS port 47330), email to ticket (IMAP), requester emails, SLAs, Microsoft 365 / Entra ID, remote access over a VPN, isolation, safe DNS, website and app blocking, report builder, optional local AI assistant (Ollama), Mac and Linux agent, code-signing options | Done (0.6) |
+| Browser-based remote screen (no RDP client), security checks on Mac and Linux, a signed release | Not started |
+
+### Ports in the desktop app (0.6)
+
+| Port | Listens on | Serves |
+|---|---|---|
+| 47310 | 127.0.0.1 | The console. Never reachable from the network. |
+| 47320 | All addresses | Agent gateway: only `/api/agent/*` and `/agent/*.ps1` / `*.sh`, pinned self-signed certificate. |
+| 47330 | All addresses | Staff portal: only `/portal` pages, its static files, sign-in and `/api/portal/*`, with its own certificate that the Windows agent can trust for the "Get IT help" shortcut. |
+
+### Mac and Linux agent (0.6)
+
+`public/agent/agent.sh` is bash 3.2 compatible (macOS's version) and uses only curl, awk, sed and openssl. curl pins the console's public key (`--pinnedpubkey`), the credential is sent from a root-only header file so it never appears in the process list, and jobs come from `/api/agent/shell-jobs` as base64 lines. Script parameters reach scripts only as `SENTINEL_<NAME>` environment variables, already validated against the template. Templates have a `platforms` list, and the server refuses to queue a script on a system it isn't written for.
 
 ### Agent data flow (0.2)
 
