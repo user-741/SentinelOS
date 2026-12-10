@@ -17,6 +17,8 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { CheckAccountForm } from "@/app/(app)/directory/check-form";
 import { NewTicketButton } from "@/app/(app)/tickets/ticket-forms";
 import { PortalAccess } from "./portal-access";
+import { CloudAccountCheck } from "@/components/cloud-account-check";
+import { getM365 } from "@/lib/m365";
 
 export const metadata = { title: "Employee" };
 
@@ -46,6 +48,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
     can(user.role, "tickets:manage") ? prisma.device.findMany({ orderBy: { hostname: "asc" }, select: { id: true, hostname: true } }) : [],
     can(user.role, "tickets:manage") ? prisma.user.findMany({ where: { isActive: true, role: { name: { in: ["ADMIN", "TECHNICIAN"] } } }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
+  const m365 = canTech ? await getM365() : null;
   const [account, invite] = await Promise.all([
     prisma.user.findUnique({ where: { employeeId: e.id }, select: { isActive: true } }),
     prisma.portalInvite.findFirst({ where: { employeeId: e.id, usedAt: null, expiresAt: { gt: new Date() } }, select: { id: true } }),
@@ -184,6 +187,16 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
               </>
             )}
           </Card>
+          {m365 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Microsoft 365 account</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <CloudAccountCheck defaultUpn={e.email} canBlock={can(user.role, "commands:destructive")} />
+              </CardContent>
+            </Card>
+          )}
           {can(user.role, "employees:manage") && e.isActive && (
             <Card>
               <CardHeader>

@@ -1,5 +1,5 @@
 /** Small fetch wrapper for client components. Returns a readable error message on failure. */
-export async function apiRequest<T = unknown>(url: string, method: "POST" | "PATCH" | "PUT" | "DELETE", body?: unknown): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+export async function apiRequest<T = unknown>(url: string, method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", body?: unknown): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   try {
     const res = await fetch(url, {
       method,

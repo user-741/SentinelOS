@@ -7,6 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle, EmptyState, PageHeader } from
 import { AutoRefresh } from "@/components/auto-refresh";
 import { AccountCheck } from "@/components/account-check";
 import { CheckAccountForm } from "./check-form";
+import { CloudAccountCheck } from "@/components/cloud-account-check";
+import { getM365 } from "@/lib/m365";
+import Link from "next/link";
 
 export const metadata = { title: "Directory" };
 
@@ -15,18 +18,36 @@ export default async function DirectoryPage({ searchParams }: { searchParams: Pr
   if (!user) redirect("/login");
   if (!can(user.role, "commands:execute")) redirect("/");
   const sp = await searchParams;
-  const [pcs, checks] = await Promise.all([directoryPcs(), recentAccountChecks()]);
+  const [pcs, checks, m365] = await Promise.all([directoryPcs(), recentAccountChecks(), getM365()]);
   const pending = checks.some((c) => [c.check, ...c.followUps].some((x) => ["QUEUED", "DISPATCHED", "RUNNING"].includes(x.status)));
   return (
     <div className="mx-auto max-w-[1100px] space-y-4">
       <PageHeader
         title="Directory"
-        description="Find out why someone can't sign in, and unlock or enable their Active Directory account. Every answer comes from the domain controller; nothing is guessed. Passwords are never set, shown or stored."
+        description="Find out why someone can't sign in to Active Directory or Microsoft 365, and fix it. Every answer comes from your domain controller or Microsoft; nothing is guessed. Passwords are never set, shown or stored."
         actions={pending ? <AutoRefresh seconds={5} generatedAt={new Date().toISOString()} /> : undefined}
       />
       <Card>
         <CardHeader>
-          <CardTitle>Check an account</CardTitle>
+          <CardTitle>Microsoft 365</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {m365 ? (
+            <CloudAccountCheck defaultUpn={sp.user?.includes("@") ? sp.user : ""} canBlock={can(user.role, "commands:destructive")} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Connect Microsoft 365 in{" "}
+              <Link href="/settings#m365" className="text-primary underline underline-offset-2">
+                Settings
+              </Link>{" "}
+              to check Entra ID accounts: blocked sign-in, licences, MFA methods and last sign-in.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Active Directory</CardTitle>
         </CardHeader>
         <CardContent>
           {pcs.length === 0 ? (
