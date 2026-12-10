@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AppWindow, Bell, CircleHelp, LayoutDashboard, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck, Ticket, UserSearch, Users, Workflow } from "lucide-react";
+import { AppWindow, BarChart3, Bell, CircleHelp, LayoutDashboard, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck, Ticket, UserSearch, Users, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@/lib/version";
 
@@ -19,6 +19,7 @@ const NAV: NavItem[] = [
   { href: "/automation", label: "Automation", icon: Workflow, roles: ["ADMIN", "TECHNICIAN"] },
   { href: "/employees", label: "Employees", icon: Users },
   { href: "/directory", label: "Directory", icon: UserSearch, roles: ["ADMIN", "TECHNICIAN"] },
+  { href: "/reports", label: "Reports", icon: BarChart3, roles: ["ADMIN", "TECHNICIAN"] },
   { href: "/audit", label: "Audit Logs", icon: ScrollText, adminOnly: true },
   { href: "/settings", label: "Settings", icon: Settings },
   { href: "/help", label: "Help", icon: CircleHelp },

@@ -1,0 +1,23 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { handler, parseJson } from "@/lib/api";
+import { requirePermission } from "@/lib/auth/session";
+import { cellText, reportConfigSchema } from "@/lib/report-config";
+import { runReport } from "@/lib/reports";
+
+const PREVIEW = 500;
+
+/** Runs a report and returns the first rows for the preview, plus counts per group. */
+export const POST = handler(async (req: Request) => {
+  await requirePermission("reports:export");
+  const { config } = await parseJson(req, z.object({ config: reportConfigSchema }).strict());
+  const r = await runReport(config);
+  const columns = config.columns.map((k) => ({ key: k, label: r.def.fields.find((f) => f.key === k)!.label }));
+  return NextResponse.json({
+    columns,
+    rows: r.rows.slice(0, PREVIEW).map((row) => config.columns.map((k) => cellText(row[k]))),
+    total: r.rows.length,
+    groups: r.groups,
+    truncated: r.truncated,
+  });
+});
