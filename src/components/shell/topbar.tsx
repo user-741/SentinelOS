@@ -1,19 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
 import { CircleHelp, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
 import { InstallAppButton } from "@/components/pwa";
 import { AddDeviceButton } from "@/components/add-device";
 
 export function Topbar({ user, canEnroll }: { user: { name: string; email: string; role: string }; canEnroll: boolean }) {
-  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/login");
-    router.refresh();
+    setLeaving(true);
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    // A full page load clears every cached screen, so nothing from this session can be seen after signing out.
+    window.location.replace("/login");
   }
 
   return (
@@ -32,8 +34,8 @@ export function Topbar({ user, canEnroll }: { user: { name: string; email: strin
             {user.email} · {user.role.charAt(0) + user.role.slice(1).toLowerCase()}
           </div>
         </div>
-        <Button variant="ghost" size="icon" onClick={logout} aria-label="Sign out" title="Sign out">
-          <LogOut />
+        <Button variant="ghost" size="icon" onClick={logout} disabled={leaving} aria-label="Sign out" title="Sign out">
+          {leaving ? <Loader2 className="animate-spin" /> : <LogOut />}
         </Button>
       </div>
     </header>

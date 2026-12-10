@@ -1,5 +1,7 @@
 "use client";
 
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Check, CheckCheck, Loader2, Ticket } from "lucide-react";
@@ -8,6 +10,7 @@ import { apiRequest } from "@/lib/client-api";
 
 export function AlertActions({ alertId, status, hasTicket }: { alertId: string; status: string; hasTicket?: boolean }) {
   const router = useRouter();
+  const { refresh } = useRefresh();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -15,10 +18,13 @@ export function AlertActions({ alertId, status, hasTicket }: { alertId: string; 
     setBusy(key);
     setError(null);
     const r = await apiRequest<{ ticketId?: string }>(`/api/alerts/${alertId}`, "PATCH", body);
-    setBusy(null);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      setBusy(null);
+      return setError(r.error);
+    }
     if (key === "ticket" && r.data.ticketId) return router.push(`/tickets/${r.data.ticketId}`);
-    router.refresh();
+    await refresh();
+    setBusy(null);
   }
 
   return (

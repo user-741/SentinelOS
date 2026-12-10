@@ -1,12 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useState } from "react";
 import { Button } from "@/components/ui/primitives";
 import { apiRequest } from "@/lib/client-api";
 
 export function SecurityActions() {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function run(action: string, text: string) {
@@ -14,10 +15,13 @@ export function SecurityActions() {
     setBusy(true);
     setMsg(null);
     const r = await apiRequest<{ queued: number }>("/api/security/actions", "POST", { action, all: true, confirm: true });
-    setBusy(false);
-    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    if (!r.ok) {
+      setBusy(false);
+      return setMsg({ ok: false, text: r.error });
+    }
     setMsg({ ok: true, text: `Started on ${r.data.queued} PCs. Results arrive as each one finishes.` });
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
   return (
     <div className="flex flex-col items-end gap-1">
@@ -39,7 +43,7 @@ export function SecurityActions() {
 }
 
 export function ApprovedTools({ tools, approved, canEdit }: { tools: { id: string; name: string }[]; approved: string[]; canEdit: boolean }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [set, setSet] = useState(new Set(approved));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -71,9 +75,9 @@ export function ApprovedTools({ tools, approved, canEdit }: { tools: { id: strin
           onClick={async () => {
             setBusy(true);
             const r = await apiRequest("/api/security/approved-tools", "PUT", { tools: [...set] });
+            if (r.ok) await refresh();
             setBusy(false);
             setMsg(r.ok ? "Saved." : r.error);
-            router.refresh();
           }}
         >
           Save

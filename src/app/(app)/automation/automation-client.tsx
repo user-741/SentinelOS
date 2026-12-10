@@ -1,6 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useState } from "react";
 import { Loader2, Plus, Play, Trash2 } from "lucide-react";
 import { Button, Input, Label, Select } from "@/components/ui/primitives";
@@ -31,7 +32,7 @@ const ENUM_TEXT: Record<string, string> = {
 };
 
 export function WorkflowForm({ templates, groups, devices, recipes }: { templates: Template[]; groups: { id: string; name: string }[]; devices: { id: string; hostname: string }[]; recipes: Recipe[] }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"pick" | "form">("pick");
   const [name, setName] = useState("");
@@ -94,10 +95,13 @@ export function WorkflowForm({ templates, groups, devices, recipes }: { template
       templateKey,
       parameters,
     });
-    setBusy(false);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      setBusy(false);
+      return setError(r.error);
+    }
     setOpen(false);
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
 
   const canUsePlaceholder = trigger === "ALERT" && alertType === "SERVICE_STOPPED" && templateKey === "restart-service";
@@ -331,14 +335,17 @@ export function WorkflowForm({ templates, groups, devices, recipes }: { template
 }
 
 export function WorkflowRowActions({ id, name, isEnabled, canRunNow }: { id: string; name: string; isEnabled: boolean; canRunNow: boolean }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [busy, setBusy] = useState(false);
   async function call(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) {
     setBusy(true);
     const r = await apiRequest(url, method, body);
+    if (!r.ok) {
+      setBusy(false);
+      return window.alert(r.error);
+    }
+    await refresh();
     setBusy(false);
-    if (!r.ok) return window.alert(r.error);
-    router.refresh();
   }
   return (
     <div className="flex items-center justify-end gap-1">

@@ -154,7 +154,10 @@ function createWindow() {
       if (/^https:\/\//.test(url)) shell.openExternal(url);
     }
   });
-  win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  // Refuse every browser permission except copying text, and only for the local console.
+  const fromConsole = (origin: string) => !!serverUrl && origin.startsWith(serverUrl);
+  win.webContents.session.setPermissionRequestHandler((wc, perm, cb) => cb(perm === "clipboard-sanitized-write" && fromConsole(wc.getURL())));
+  win.webContents.session.setPermissionCheckHandler((_wc, perm, origin) => perm === "clipboard-sanitized-write" && fromConsole(origin));
   return win.loadFile(paths.splash);
 }
 

@@ -81,15 +81,27 @@ export function CommandConsole({ deviceId, canRun, canRunDestructive, offline }:
     openDetails(r.data.id);
   }
 
+  const [opening, setOpening] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
   async function openDetails(id: string) {
-    const r = await fetch(`/api/commands/${id}`);
-    if (r.ok) setOpenJob((await r.json()).job);
+    setOpening(id);
+    try {
+      const r = await fetch(`/api/commands/${id}`);
+      if (r.ok) setOpenJob((await r.json()).job);
+      else setError("Couldn't load that command. Try again.");
+    } catch {
+      setError("Could not reach the server");
+    } finally {
+      setOpening(null);
+    }
   }
 
   async function cancel(id: string) {
+    setCancelling(id);
     const r = await apiRequest(`/api/commands/${id}`, "DELETE");
     if (!r.ok) setError(r.error);
-    load();
+    await load();
+    setCancelling(null);
   }
 
   return (
@@ -192,8 +204,11 @@ export function CommandConsole({ deviceId, canRun, canRunDestructive, offline }:
           <div className="divide-y">
             {history.map((h) => (
               <div key={h.id} className="flex items-center gap-3 px-4 py-2.5">
-                <button className="min-w-0 flex-1 text-left" onClick={() => openDetails(h.id)}>
-                  <div className="truncate text-sm font-medium hover:text-primary">{h.template.name}</div>
+                <button className="min-w-0 flex-1 text-left disabled:cursor-wait" disabled={opening === h.id} aria-busy={opening === h.id} onClick={() => openDetails(h.id)}>
+                  <div className="flex items-center gap-1.5 truncate text-sm font-medium hover:text-primary">
+                    {h.template.name}
+                    {opening === h.id && <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />}
+                  </div>
                   <div className="truncate text-xs text-muted-foreground">
                     {h.requestedBy.name} · {formatDateTime(h.createdAt)}
                     {Object.keys(h.parameters ?? {}).length ? ` · ${Object.entries(h.parameters).map(([k, v]) => `${k}=${v}`).join(", ")}` : ""}
@@ -201,8 +216,8 @@ export function CommandConsole({ deviceId, canRun, canRunDestructive, offline }:
                 </button>
                 <Badge tone={STATUS_TONE[h.status] ?? "neutral"}>{h.status === "DISPATCHED" ? "Sent" : enumLabel(h.status)}</Badge>
                 {h.status === "QUEUED" && canRun && (
-                  <Button variant="ghost" size="icon" onClick={() => cancel(h.id)} aria-label="Cancel" title="Cancel">
-                    <X />
+                  <Button variant="ghost" size="icon" onClick={() => cancel(h.id)} disabled={cancelling === h.id} aria-label="Cancel" title="Cancel">
+                    {cancelling === h.id ? <Loader2 className="animate-spin" /> : <X />}
                   </Button>
                 )}
               </div>

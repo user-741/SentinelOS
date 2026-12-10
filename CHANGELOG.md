@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1 (December 2026)
+
+Fixed
+- Buttons that save something (acknowledging an alert, changing a ticket's status, deactivating an employee, approving a remote tool and others) could leave the old data on screen, so the click looked ignored and a second click often failed. Two causes: the console compressed page updates, which broke Next.js's streamed updates on larger pages, and Next.js 15.5 sometimes stopped applying a streamed update part-way. Compression is now off for the console (it runs on this computer or behind your own web server) and page updates are read in one piece.
+- Buttons now stay busy until the change is on screen, instead of looking finished while the page was still loading.
+- Ticket status, priority and assignee, and user roles, show your choice straight away instead of jumping back to the old value while saving.
+- Copy buttons now say "Copied", fall back to another way of copying when the clipboard isn't available, and work in the desktop app, which used to refuse clipboard access.
+- Downloads (the agent installer, Remote Desktop files, recovery codes) could be cancelled before they started.
+- Editing an employee no longer clears their Windows sign-in name.
+- The Refresh button, opening a past command, cancelling a queued command and signing out now show that they're working.
+
 ## 0.5.0 (December 2026)
 
 Added

@@ -89,7 +89,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                   </Td>
                   {manage && (
                     <Td className="text-right">
-                      <EmployeeActions employee={{ id: e.id, name: e.name, email: e.email, department: e.department, jobTitle: e.jobTitle, isActive: e.isActive }} />
+                      <EmployeeActions employee={{ id: e.id, name: e.name, email: e.email, department: e.department, jobTitle: e.jobTitle, isActive: e.isActive, adUsername: e.adUsername }} />
                     </Td>
                   )}
                 </tr>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useState } from "react";
 import { Loader2, Play } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
@@ -8,7 +9,7 @@ import { apiRequest } from "@/lib/client-api";
 
 /** Runs one approved fix on a device, after confirming what it will change. */
 export function FixButton({ deviceId, templateKey, name, confirmText, parameters, label = "Run", variant = "secondary" }: { deviceId: string; templateKey: string; name: string; confirmText?: string; parameters?: Record<string, string>; label?: string; variant?: "secondary" | "default" | "destructive" }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -22,9 +23,12 @@ export function FixButton({ deviceId, templateKey, name, confirmText, parameters
           setBusy(true);
           setError(null);
           const r = await apiRequest(`/api/devices/${deviceId}/commands`, "POST", { templateKey, parameters: parameters ?? {}, confirm: true });
+          if (!r.ok) {
+            setBusy(false);
+            return setError(r.error);
+          }
+          await refresh();
           setBusy(false);
-          if (!r.ok) return setError(r.error);
-          router.refresh();
         }}
       >
         {busy ? <Loader2 className="animate-spin" /> : <Play />}

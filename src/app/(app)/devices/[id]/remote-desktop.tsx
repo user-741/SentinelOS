@@ -1,6 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/use-refresh";
+
+import { downloadText } from "@/lib/download";
+
 import { useState } from "react";
 import { Loader2, MonitorUp } from "lucide-react";
 import { Button, Input, Label } from "@/components/ui/primitives";
@@ -9,7 +12,7 @@ import { apiRequest } from "@/lib/client-api";
 import type { RdpState } from "@/lib/rdp";
 
 export function RemoteDesktopButton({ deviceId, hostname, state, canEnable }: { deviceId: string; hostname: string; state: RdpState; canEnable: boolean }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -19,10 +22,13 @@ export function RemoteDesktopButton({ deviceId, hostname, state, canEnable }: { 
     setBusy(true);
     setMsg(null);
     const r = await apiRequest(`/api/devices/${deviceId}/commands`, "POST", { templateKey: "enable-remote-desktop", parameters: {}, confirm: true });
-    setBusy(false);
-    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    if (!r.ok) {
+      setBusy(false);
+      return setMsg({ ok: false, text: r.error });
+    }
     setMsg({ ok: true, text: "Turning it on. This takes about a minute; then you can connect." });
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
 
   async function connect() {
@@ -34,12 +40,7 @@ export function RemoteDesktopButton({ deviceId, hostname, state, canEnable }: { 
         const b = await res.json().catch(() => ({}));
         return setMsg({ ok: false, text: b.error ?? `Couldn't start (${res.status})` });
       }
-      const blob = await res.blob();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = (res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1]) ?? `${hostname}.rdp`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      downloadText(res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? `${hostname}.rdp`, await res.text(), "application/x-rdp");
       setMsg({ ok: true, text: "Opening Remote Desktop Connection. Sign in with an account on that PC." });
     } catch {
       setMsg({ ok: false, text: "Could not reach the server" });

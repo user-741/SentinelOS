@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useRefresh } from "@/lib/use-refresh";
 import { Pencil, Plus } from "lucide-react";
 import { Button, Input, Label } from "@/components/ui/primitives";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
@@ -9,7 +9,7 @@ import { apiRequest } from "@/lib/client-api";
 
 type Emp = { id: string; name: string; email: string; department: string; jobTitle: string; isActive: boolean; adUsername?: string | null };
 
-function EmployeeForm({ initial, onSaved }: { initial?: Emp; onSaved: () => void }) {
+function EmployeeForm({ initial, onSaved }: { initial?: Emp; onSaved: () => void | Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -20,9 +20,12 @@ function EmployeeForm({ initial, onSaved }: { initial?: Emp; onSaved: () => void
     setBusy(true);
     setError(null);
     const r = initial ? await apiRequest(`/api/employees/${initial.id}`, "PATCH", body) : await apiRequest("/api/employees", "POST", body);
+    if (!r.ok) {
+      setBusy(false);
+      return setError(r.error);
+    }
+    await onSaved();
     setBusy(false);
-    if (!r.ok) return setError(r.error);
-    onSaved();
   }
 
   return (
@@ -54,7 +57,7 @@ function EmployeeForm({ initial, onSaved }: { initial?: Emp; onSaved: () => void
 }
 
 export function NewEmployeeButton() {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -65,9 +68,9 @@ export function NewEmployeeButton() {
       </DialogTrigger>
       <DialogContent title="Add employee">
         <EmployeeForm
-          onSaved={() => {
+          onSaved={async () => {
+            await refresh();
             setOpen(false);
-            router.refresh();
           }}
         />
       </DialogContent>
@@ -76,14 +79,18 @@ export function NewEmployeeButton() {
 }
 
 export function EmployeeActions({ employee }: { employee: Emp }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [busy, setBusy] = useState(false);
   async function toggleActive() {
+    setBusy(true);
+    setError(null);
     const r = await apiRequest(`/api/employees/${employee.id}`, "PATCH", { isActive: !employee.isActive });
-    if (!r.ok) return setError(r.error);
-    router.refresh();
+    if (r.ok) await refresh();
+    else setError(r.error);
+    setBusy(false);
   }
 
   return (
@@ -98,15 +105,15 @@ export function EmployeeActions({ employee }: { employee: Emp }) {
         <DialogContent title={`Edit ${employee.name}`}>
           <EmployeeForm
             initial={employee}
-            onSaved={() => {
+            onSaved={async () => {
+              await refresh();
               setOpen(false);
-              router.refresh();
             }}
           />
         </DialogContent>
       </Dialog>
-      <Button variant="ghost" size="sm" onClick={toggleActive}>
-        {employee.isActive ? "Deactivate" : "Reactivate"}
+      <Button variant="ghost" size="sm" onClick={toggleActive} disabled={busy}>
+        {busy ? "Saving..." : employee.isActive ? "Deactivate" : "Reactivate"}
       </Button>
     </div>
   );

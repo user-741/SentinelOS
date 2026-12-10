@@ -1,5 +1,10 @@
 SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and run it.
 
+**Fixed in 0.5.1**
+- Buttons that save something no longer leave the old data on screen. Acknowledging alerts, changing tickets, deactivating employees and the rest now update the page straight away, and stay busy until they have.
+- Copy buttons work in the desktop app and say "Copied". Downloads no longer get cancelled.
+- Ticket and role drop-downs keep your choice while saving. Editing an employee keeps their Windows sign-in name.
+
 **What's new in 0.5.0**
 - **Troubleshoot:** a tab on every PC with fixes for websites not loading, no internet, stuck printing, broken Windows Update, a wrong clock, damaged system files and a full disk. Each fix checks before and after, so you can see it worked.
 - **Security Centre:** works with Microsoft Defender. Threats it couldn't deal with, protection or the firewall turned off, unexpected administrators, and unapproved remote access tools like AnyDesk, all on one page. Scan or update Defender on many PCs at once.

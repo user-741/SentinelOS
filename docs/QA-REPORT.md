@@ -1,4 +1,4 @@
-# QA report: SentinelOS 0.5.0
+# QA report: SentinelOS 0.5.1
 
 Date: 9 December 2026. Tested on Linux, using the same code as the Windows build, plus the earlier Windows start-up fixes confirmed from the Windows logs.
 
@@ -53,6 +53,22 @@ With no other load, each page loads in 15 to 310 ms with 1,000 devices. The slow
 1. 21 of 1,000 full-inventory check-ins failed because the database connection pool (10) ran out. Fixed with a larger pool (30), more allowed database connections (100), and a longer wait for inventory transactions.
 2. Alert evaluation made too many queries per check-in. It now does 3 reads and writes only on change, which doubled throughput.
 3. Enrolment was limited to 20 per 15 minutes per IP address, which would block a company enrolling PCs from behind one router. Raised to 300. The 192-bit one-time codes are the real protection.
+
+## Fixed in 0.5.1: buttons that seemed not to work
+
+Reported from use: some buttons didn't work or were slow, for example Copy. Measured in the desktop app by clicking the real buttons and timing how long until the change was on screen:
+
+| Check | Before | After |
+|---|---|---|
+| Acknowledge an alert (Alerts page, 4,400 open alerts) | Page never updated on its own (still old after 15 s and longer) | Updated in about 0.3 s |
+| Deactivate an employee, 20 tries | Stuck with the old data in 5 of 12 tries | 0 of 20 |
+| Change a ticket's status, 15 tries | Drop-down jumped back to the old value until the page reloaded | Shows the new value at once; 0 of 15 stuck |
+| Overview Refresh button, 15 tries | No sign it was working | Spins while refreshing; 0 of 15 stuck |
+| Copy (API token) | Copied, but the button never changed, so it looked broken | Says "Copied"; clipboard checked |
+
+Causes: the console gzip-compressed page updates, which broke streamed updates on larger pages; Next.js 15.5 also sometimes stopped applying a streamed update part-way (the same response read in one piece always worked, so page updates are now read in one piece); and about 20 buttons re-enabled themselves before the page had reloaded. The desktop app also refused the clipboard permission, and downloads revoked their link straight after starting. Also found and fixed: editing an employee cleared their Windows sign-in name.
+
+After the fixes: 161 unit tests, all four end-to-end suites (200 checks) and the 42-screen accessibility scan pass.
 
 ## New in 0.5.0: what was tested
 

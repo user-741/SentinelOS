@@ -1,5 +1,7 @@
 "use client";
 
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -8,6 +10,7 @@ import { apiRequest } from "@/lib/client-api";
 
 export function SetupForm({ rules }: { rules: string }) {
   const router = useRouter();
+  const { refresh } = useRefresh();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -18,10 +21,13 @@ export function SetupForm({ rules }: { rules: string }) {
     setBusy(true);
     setError(null);
     const r = await apiRequest("/api/setup", "POST", { name: f.get("name"), email: f.get("email"), password: f.get("password") });
-    setBusy(false);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      setBusy(false);
+      return setError(r.error);
+    }
     router.replace("/");
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
 
   return (

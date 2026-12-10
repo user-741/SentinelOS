@@ -1,5 +1,7 @@
 "use client";
 
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
@@ -8,7 +10,7 @@ import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { apiRequest } from "@/lib/client-api";
 
 export function AddPackageForm({ suggestions }: { suggestions: { name: string; wingetId: string }[] }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [kind, setKind] = useState<"WINGET" | "MSI">("WINGET");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -17,11 +19,14 @@ export function AddPackageForm({ suggestions }: { suggestions: { name: string; w
     setBusy(true);
     setMsg(null);
     const r = await apiRequest("/api/packages", "POST", body);
-    setBusy(false);
-    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    if (!r.ok) {
+      setBusy(false);
+      return setMsg({ ok: false, text: r.error });
+    }
     form?.reset();
     setMsg({ ok: true, text: `Added ${String(body.name)}.` });
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
 
   return (
@@ -100,18 +105,22 @@ export function AddPackageForm({ suggestions }: { suggestions: { name: string; w
 }
 
 export function DeletePackageButton({ id, name }: { id: string; name: string }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
+  const [busy, setBusy] = useState(false);
   return (
     <Button
       variant="ghost"
       size="icon"
       aria-label={`Remove ${name} from the library`}
       title="Remove from the library"
+      disabled={busy}
       onClick={async () => {
         if (!window.confirm(`Remove ${name} from the library? This doesn't uninstall it from any PC.`)) return;
+        setBusy(true);
         const r = await apiRequest(`/api/packages/${id}`, "DELETE");
-        if (!r.ok) return window.alert(r.error);
-        router.refresh();
+        if (r.ok) await refresh();
+        else window.alert(r.error);
+        setBusy(false);
       }}
     >
       <Trash2 />

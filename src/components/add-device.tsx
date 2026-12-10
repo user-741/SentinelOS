@@ -1,5 +1,8 @@
 "use client";
 
+import { copyText } from "@/components/copy-button";
+import { downloadText } from "@/lib/download";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -53,23 +56,15 @@ export function AddDeviceButton({ size }: { size?: "sm" | "default" }) {
 
   async function copy() {
     if (!created) return;
-    try {
-      await navigator.clipboard.writeText(created.command);
+    if (await copyText(created.command)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setError("Could not copy automatically. Select the command and press Ctrl+C.");
-    }
+    } else setError("Could not copy automatically. Select the command and press Ctrl+C.");
   }
 
   function download() {
     if (!created) return;
-    const url = URL.createObjectURL(new Blob([created.cmdFile], { type: "application/octet-stream" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "Install-SentinelOS-Agent.cmd";
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadText("Install-SentinelOS-Agent.cmd", created.cmdFile);
   }
 
   const connected = status && status.useCount > 0;

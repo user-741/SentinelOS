@@ -1,5 +1,7 @@
 "use client";
 
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Loader2, Trash2, Wrench, X } from "lucide-react";
@@ -15,7 +17,7 @@ type Props = {
 };
 
 export function DeviceManagePanel({ device, employees, groups, canDelete }: Props) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tag, setTag] = useState("");
@@ -29,13 +31,14 @@ export function DeviceManagePanel({ device, employees, groups, canDelete }: Prop
     setBusy(key);
     setError(null);
     const r = await apiRequest<{ device: Pick<Props["device"], "ownerId" | "groupId" | "tags" | "maintenanceMode"> }>(`/api/devices/${device.id}`, "PATCH", body);
-    setBusy(null);
     if (!r.ok) {
+      setBusy(null);
       setError(r.error);
       return false;
     }
     setState((s) => ({ ...s, ...r.data.device }));
-    router.refresh();
+    await refresh();
+    setBusy(null);
     return true;
   }
 
@@ -126,6 +129,7 @@ export function DeviceManagePanel({ device, employees, groups, canDelete }: Prop
 
 function DecommissionDialog({ id, hostname }: { id: string; hostname: string }) {
   const router = useRouter();
+  const { refresh } = useRefresh();
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -134,10 +138,13 @@ function DecommissionDialog({ id, hostname }: { id: string; hostname: string }) 
     setBusy(true);
     setError(null);
     const r = await apiRequest(`/api/devices/${id}`, "DELETE", { confirmHostname: confirm });
-    setBusy(false);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      setBusy(false);
+      return setError(r.error);
+    }
     router.replace("/devices");
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
 
   return (

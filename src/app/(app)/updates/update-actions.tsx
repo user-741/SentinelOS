@@ -1,6 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button, Label, Select } from "@/components/ui/primitives";
@@ -8,7 +9,7 @@ import { apiRequest } from "@/lib/client-api";
 
 /** Action bar for the Updates table. Reads the ticked rows from the surrounding form. */
 export function UpdateActions({ pageCount, matchingIds }: { pageCount: number; matchingIds: string[] }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [scope, setScope] = useState("Security");
   const [restart, setRestart] = useState("Never");
   const [busy, setBusy] = useState(false);
@@ -32,11 +33,14 @@ export function UpdateActions({ pageCount, matchingIds }: { pageCount: number; m
     setBusy(true);
     setMsg(null);
     const r = await apiRequest<{ queued: number; skipped: string[] }>("/api/updates", "POST", { action, deviceIds: ids, scope, restart, confirm: action === "install" });
-    setBusy(false);
-    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    if (!r.ok) {
+      setBusy(false);
+      return setMsg({ ok: false, text: r.error });
+    }
     const verb = action === "scan" ? "Checking" : "Installing on";
     setMsg({ ok: true, text: `${verb} ${r.data.queued} PC${r.data.queued === 1 ? "" : "s"}. Results appear here when each PC reports back (usually within a few minutes).${r.data.skipped.length ? ` Skipped ${r.data.skipped.length} without an agent.` : ""}` });
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
 
   function selectAll(on: boolean) {
@@ -97,7 +101,7 @@ export function UpdateActions({ pageCount, matchingIds }: { pageCount: number; m
 
 /** Buttons for one device (on its Security tab). */
 export function DeviceUpdateButtons({ deviceId, hasSecurity }: { deviceId: string; hasSecurity: boolean }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function run(body: Record<string, unknown>, confirmText?: string) {
@@ -105,10 +109,13 @@ export function DeviceUpdateButtons({ deviceId, hasSecurity }: { deviceId: strin
     setBusy(true);
     setMsg(null);
     const r = await apiRequest("/api/updates", "POST", { deviceIds: [deviceId], ...body });
-    setBusy(false);
-    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    if (!r.ok) {
+      setBusy(false);
+      return setMsg({ ok: false, text: r.error });
+    }
     setMsg({ ok: true, text: body.action === "scan" ? "Checking. Results appear here in a few minutes." : "Installing in the background. This page shows the result when it's done." });
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
   return (
     <div className="space-y-2">

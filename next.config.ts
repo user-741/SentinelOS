@@ -25,6 +25,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // The console is reached over loopback or a reverse proxy; Node-level gzip only adds latency and
+  // can break streamed page updates.
+  compress: false,
   serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg"],
   async headers() {
     return [

@@ -1,13 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { Button, Input, Label, Select } from "@/components/ui/primitives";
 import { apiRequest } from "@/lib/client-api";
 
 export function CheckAccountForm({ pcs, defaultUsername }: { pcs: { id: string; hostname: string; domain: string | null }[]; defaultUsername?: string }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -19,9 +20,12 @@ export function CheckAccountForm({ pcs, defaultUsername }: { pcs: { id: string; 
         setBusy(true);
         setError(null);
         const r = await apiRequest(`/api/devices/${f.get("pc")}/commands`, "POST", { templateKey: "ad-check-account", parameters: { Username: String(f.get("username") ?? "").trim() } });
+        if (!r.ok) {
+          setBusy(false);
+          return setError(r.error);
+        }
+        await refresh();
         setBusy(false);
-        if (!r.ok) return setError(r.error);
-        router.refresh();
       }}
     >
       <div className="space-y-1">

@@ -1,6 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/use-refresh";
+
+import { CopyButton } from "@/components/copy-button";
+import { downloadText } from "@/lib/download";
+
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button, Input, Label, Select } from "@/components/ui/primitives";
@@ -38,7 +42,7 @@ export function ChangePasswordForm() {
 }
 
 export function NewUserButton({ rules }: { rules: string }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,10 +53,13 @@ export function NewUserButton({ rules }: { rules: string }) {
     setBusy(true);
     setError(null);
     const r = await apiRequest("/api/users", "POST", { name: f.get("name"), email: f.get("email"), role: f.get("role"), password: f.get("password") });
-    setBusy(false);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      setBusy(false);
+      return setError(r.error);
+    }
     setOpen(false);
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
 
   return (
@@ -96,20 +103,28 @@ export function NewUserButton({ rules }: { rules: string }) {
 }
 
 export function UserRowActions({ user }: { user: { id: string; role: string; isActive: boolean; twoStep: boolean; name: string } }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [role, setRole] = useState(user.role);
 
-  async function update(body: Record<string, unknown>) {
+  async function update(key: string, body: Record<string, unknown>) {
     setError(null);
+    setBusy(key);
+    if (typeof body.role === "string") setRole(body.role);
     const r = await apiRequest(`/api/users/${user.id}`, "PATCH", body);
-    if (!r.ok) return setError(r.error);
-    router.refresh();
+    if (r.ok) await refresh();
+    else {
+      setRole(user.role);
+      setError(r.error);
+    }
+    setBusy(null);
   }
 
   return (
     <div className="flex items-center justify-end gap-2">
       {error && <span className="max-w-[220px] truncate text-xs text-crit" title={error}>{error}</span>}
-      <Select value={user.role} onChange={(e) => update({ role: e.target.value })} className="h-8 text-xs" aria-label="Role">
+      <Select value={role} disabled={!!busy} onChange={(e) => update("role", { role: e.target.value })} className="h-8 text-xs" aria-label="Role">
         <option value="ADMIN">Admin</option>
         <option value="TECHNICIAN">Technician</option>
         <option value="VIEWER">Viewer</option>
@@ -118,19 +133,22 @@ export function UserRowActions({ user }: { user: { id: string; role: string; isA
         <Button
           variant="ghost"
           size="sm"
+          disabled={!!busy}
           onClick={async () => {
             if (!window.confirm(`Turn off two-step sign-in for ${user.name}? Do this only if they've lost their phone and recovery codes. They'll be signed out and can set it up again.`)) return;
             setError(null);
+            setBusy("twostep");
             const r = await apiRequest(`/api/users/${user.id}/two-step`, "DELETE");
-            if (!r.ok) return setError(r.error);
-            router.refresh();
+            if (r.ok) await refresh();
+            else setError(r.error);
+            setBusy(null);
           }}
         >
-          Reset two-step
+          {busy === "twostep" ? "Resetting..." : "Reset two-step"}
         </Button>
       )}
-      <Button variant="ghost" size="sm" onClick={() => update({ isActive: !user.isActive })}>
-        {user.isActive ? "Disable" : "Enable"}
+      <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => update("active", { isActive: !user.isActive })}>
+        {busy === "active" ? "Saving..." : user.isActive ? "Disable" : "Enable"}
       </Button>
     </div>
   );
@@ -151,7 +169,7 @@ const RULE_TEXT: Record<string, { label: string; unit: string; duration: boolean
 };
 
 export function AlertRulesForm({ rules }: { rules: Rule[] }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [state, setState] = useState(rules.filter((r) => RULE_TEXT[r.type] && r.type !== "AGENT_SILENT"));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -161,10 +179,13 @@ export function AlertRulesForm({ rules }: { rules: Rule[] }) {
     setBusy(true);
     setMsg(null);
     const r = await apiRequest("/api/alert-rules", "PATCH", { rules: state });
-    setBusy(false);
-    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    if (!r.ok) {
+      setBusy(false);
+      return setMsg({ ok: false, text: r.error });
+    }
     setMsg({ ok: true, text: "Saved. New readings use these rules straight away." });
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
 
   return (
@@ -213,7 +234,7 @@ export function AlertRulesForm({ rules }: { rules: Rule[] }) {
 type Setup = { secret: string; qrSvg: string };
 
 export function TwoStepCard({ enabled, recoveryCodesLeft, justUsedRecovery }: { enabled: boolean; recoveryCodesLeft: number; justUsedRecovery: number | null }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [setup, setSetup] = useState<Setup | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [mode, setMode] = useState<"idle" | "disable" | "regenerate">("idle");
@@ -244,23 +265,15 @@ export function TwoStepCard({ enabled, recoveryCodesLeft, justUsedRecovery }: { 
           ))}
         </ul>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={() => navigator.clipboard?.writeText(codes.join("\n"))}>
-            Copy codes
-          </Button>
+          <CopyButton text={codes.join("\n")} label="Copy codes" />
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => {
-              const a = document.createElement("a");
-              a.href = URL.createObjectURL(new Blob([`SentinelOS recovery codes\nEach code works once.\n\n${codes.join("\n")}\n`], { type: "text/plain" }));
-              a.download = "SentinelOS recovery codes.txt";
-              a.click();
-              URL.revokeObjectURL(a.href);
-            }}
+            onClick={() => downloadText("SentinelOS recovery codes.txt", `SentinelOS recovery codes\nEach code works once.\n\n${codes.join("\n")}\n`, "text/plain")}
           >
             Download
           </Button>
-          <Button size="sm" onClick={() => { setCodes(null); router.refresh(); }}>
+          <Button size="sm" onClick={async () => { await refresh(); setCodes(null); }}>
             I&apos;ve saved them
           </Button>
         </div>
@@ -349,7 +362,7 @@ export function TwoStepCard({ enabled, recoveryCodesLeft, justUsedRecovery }: { 
             if (!d) return;
             setMode("idle");
             if (d.recoveryCodes) setCodes(d.recoveryCodes);
-            else router.refresh();
+            else await refresh();
           }}
         >
           <div className="space-y-1.5">
@@ -373,7 +386,7 @@ type Channel = { id: string; name: string; kind: string; target: string; minSeve
 const KIND_LABEL: Record<string, string> = { EMAIL: "Email", TEAMS: "Microsoft Teams", SLACK: "Slack", DISCORD: "Discord", WEBHOOK: "Other webhook" };
 
 export function NotificationSettings({ smtp, channels }: { smtp: { host: string; port: number; secure: boolean; user?: string; from: string; hasPassword: boolean } | null; channels: Channel[] }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState("TEAMS");
@@ -383,10 +396,13 @@ export function NotificationSettings({ smtp, channels }: { smtp: { host: string;
     setBusy(true);
     setMsg(null);
     const r = await apiRequest(url, method, body);
-    setBusy(false);
-    if (!r.ok) return setMsg({ ok: false, text: r.error }), false;
+    if (!r.ok) {
+      setBusy(false);
+      return setMsg({ ok: false, text: r.error }), false;
+    }
     setMsg({ ok: true, text: ok });
-    router.refresh();
+    await refresh();
+    setBusy(false);
     return true;
   }
 
@@ -568,7 +584,7 @@ export function NotificationSettings({ smtp, channels }: { smtp: { host: string;
 }
 
 export function UpdateCheckToggle({ enabled }: { enabled: boolean }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [busy, setBusy] = useState(false);
   return (
     <label className="flex items-center gap-2 text-sm">
@@ -579,8 +595,8 @@ export function UpdateCheckToggle({ enabled }: { enabled: boolean }) {
         onChange={async (e) => {
           setBusy(true);
           await apiRequest("/api/settings/update-check", "PUT", { enabled: e.target.checked });
+          await refresh();
           setBusy(false);
-          router.refresh();
         }}
       />
       Check for new versions (asks GitHub once every few hours; nothing about your PCs is sent)
@@ -593,7 +609,7 @@ export function UpdateCheckToggle({ enabled }: { enabled: boolean }) {
 type Tok = { id: string; name: string; prefix: string; createdAt: string; lastUsedAt: string | null; expiresAt: string | null };
 
 export function ApiTokens({ tokens }: { tokens: Tok[] }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [created, setCreated] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -606,9 +622,7 @@ export function ApiTokens({ tokens }: { tokens: Tok[] }) {
         <div className="space-y-2 rounded-md border border-ok/30 bg-ok/10 p-3 text-sm">
           <p className="font-medium">Copy your new token now. It won&apos;t be shown again.</p>
           <code className="block break-all rounded border bg-background px-2 py-1.5 font-mono text-xs">{created}</code>
-          <Button size="sm" variant="secondary" onClick={() => navigator.clipboard?.writeText(created)}>
-            Copy
-          </Button>
+          <CopyButton text={created} />
         </div>
       )}
       {tokens.length > 0 && (
@@ -629,9 +643,12 @@ export function ApiTokens({ tokens }: { tokens: Tok[] }) {
                   if (!window.confirm(`Revoke "${t.name}"? Anything using it stops working.`)) return;
                   setBusy(true);
                   const r = await apiRequest(`/api/tokens/${t.id}`, "DELETE");
+                  if (!r.ok) {
+                    setBusy(false);
+                    return setError(r.error);
+                  }
+                  await refresh();
                   setBusy(false);
-                  if (!r.ok) return setError(r.error);
-                  router.refresh();
                 }}
               >
                 Revoke
@@ -650,11 +667,14 @@ export function ApiTokens({ tokens }: { tokens: Tok[] }) {
           setError(null);
           const days = String(f.get("expires"));
           const r = await apiRequest<{ token: string }>("/api/tokens", "POST", { name: f.get("name"), expiresInDays: days === "never" ? null : Number(days) });
-          setBusy(false);
-          if (!r.ok) return setError(r.error);
+          if (!r.ok) {
+            setBusy(false);
+            return setError(r.error);
+          }
           setCreated(r.data.token);
           form.reset();
-          router.refresh();
+          await refresh();
+          setBusy(false);
         }}
       >
         <div className="space-y-1">

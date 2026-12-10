@@ -1,5 +1,7 @@
 "use client";
 
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Loader2, Plus } from "lucide-react";
@@ -108,17 +110,28 @@ export function NewTicketButton({ devices, users, deviceId, employees = [], requ
 }
 
 export function TicketControls({ ticket, users }: { ticket: { id: string; status: string; priority: string; assigneeId: string | null; resolution: string | null }; users: Opt[] }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [error, setError] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
   const [resolution, setResolution] = useState(ticket.resolution ?? "");
 
+  // Show the new choice at once; put it back if saving fails.
+  const [shown, setShown] = useState({ status: ticket.status, priority: ticket.priority, assigneeId: ticket.assigneeId ?? "" });
+  const [saving, setSaving] = useState(false);
   async function update(body: Record<string, unknown>) {
     setError(null);
+    setSaving(true);
+    const before = shown;
+    setShown((x) => ({ ...x, ...(body as Partial<typeof x>), ...(body.assigneeId === null ? { assigneeId: "" } : {}) }));
     const r = await apiRequest(`/api/tickets/${ticket.id}`, "PATCH", body);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      setShown(before);
+      setSaving(false);
+      return setError(r.error);
+    }
     setResolving(false);
-    router.refresh();
+    await refresh();
+    setSaving(false);
   }
 
   return (
@@ -128,7 +141,8 @@ export function TicketControls({ ticket, users }: { ticket: { id: string; status
         <Select
           id="st"
           className="w-full"
-          value={ticket.status}
+          value={resolving ? "RESOLVED" : shown.status}
+          disabled={saving}
           onChange={(e) => (e.target.value === "RESOLVED" && !ticket.resolution ? setResolving(true) : update({ status: e.target.value }))}
         >
           <option value="OPEN">Open</option>
@@ -144,8 +158,8 @@ export function TicketControls({ ticket, users }: { ticket: { id: string; status
           <Label htmlFor="res">How was it resolved?</Label>
           <textarea id="res" rows={3} value={resolution} onChange={(e) => setResolution(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
           <div className="flex gap-2">
-            <Button size="sm" disabled={!resolution.trim()} onClick={() => update({ status: "RESOLVED", resolution })}>
-              Mark resolved
+            <Button size="sm" disabled={!resolution.trim() || saving} onClick={() => update({ status: "RESOLVED", resolution })}>
+              {saving ? "Saving..." : "Mark resolved"}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setResolving(false)}>
               Cancel
@@ -155,7 +169,7 @@ export function TicketControls({ ticket, users }: { ticket: { id: string; status
       )}
       <div className="space-y-1.5">
         <Label htmlFor="pr">Priority</Label>
-        <Select id="pr" className="w-full" value={ticket.priority} onChange={(e) => update({ priority: e.target.value })}>
+        <Select id="pr" className="w-full" value={shown.priority} disabled={saving} onChange={(e) => update({ priority: e.target.value })}>
           <option value="LOW">Low</option>
           <option value="MEDIUM">Medium</option>
           <option value="HIGH">High</option>
@@ -164,7 +178,7 @@ export function TicketControls({ ticket, users }: { ticket: { id: string; status
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="as">Assignee</Label>
-        <Select id="as" className="w-full" value={ticket.assigneeId ?? ""} onChange={(e) => update({ assigneeId: e.target.value || null })}>
+        <Select id="as" className="w-full" value={shown.assigneeId} disabled={saving} onChange={(e) => update({ assigneeId: e.target.value || null })}>
           <option value="">Unassigned</option>
           {users.map((u) => (
             <option key={u.id} value={u.id}>
@@ -173,13 +187,16 @@ export function TicketControls({ ticket, users }: { ticket: { id: string; status
           ))}
         </Select>
       </div>
+      <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
+        {saving ? "Saving..." : ""}
+      </p>
       {error && <p className="text-sm text-crit">{error}</p>}
     </div>
   );
 }
 
 export function CommentBox({ ticketId }: { ticketId: string }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -190,10 +207,13 @@ export function CommentBox({ ticketId }: { ticketId: string }) {
         e.preventDefault();
         setBusy(true);
         const r = await apiRequest(`/api/tickets/${ticketId}/comments`, "POST", { body });
-        setBusy(false);
-        if (!r.ok) return setError(r.error);
+        if (!r.ok) {
+          setBusy(false);
+          return setError(r.error);
+        }
         setBody("");
-        router.refresh();
+        await refresh();
+        setBusy(false);
       }}
     >
       <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} maxLength={10000} placeholder="Add a note: what you checked, what you changed, what the user said…" className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground" />

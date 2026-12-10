@@ -1,6 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/use-refresh";
+
 import { useState } from "react";
 import { FolderTree, Trash2 } from "lucide-react";
 import { Button, Input, Label } from "@/components/ui/primitives";
@@ -10,7 +11,7 @@ import { apiRequest } from "@/lib/client-api";
 type Group = { id: string; name: string; description: string | null; count: number };
 
 export function GroupManager({ groups }: { groups: Group[] }) {
-  const router = useRouter();
+  const { refresh } = useRefresh();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -21,18 +22,24 @@ export function GroupManager({ groups }: { groups: Group[] }) {
     setBusy(true);
     setError(null);
     const r = await apiRequest("/api/device-groups", "POST", { name, description: description || undefined });
-    setBusy(false);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      setBusy(false);
+      return setError(r.error);
+    }
     setName("");
     setDescription("");
-    router.refresh();
+    await refresh();
+    setBusy(false);
   }
 
+  const [removing, setRemoving] = useState<string | null>(null);
   async function remove(g: Group) {
     if (!confirm(`Delete group "${g.name}"? ${g.count} device(s) will become ungrouped.`)) return;
+    setRemoving(g.id);
     const r = await apiRequest(`/api/device-groups/${g.id}`, "DELETE");
-    if (!r.ok) return setError(r.error);
-    router.refresh();
+    if (r.ok) await refresh();
+    else setError(r.error);
+    setRemoving(null);
   }
 
   return (
@@ -54,7 +61,7 @@ export function GroupManager({ groups }: { groups: Group[] }) {
                   {g.description ? ` · ${g.description}` : ""}
                 </div>
               </div>
-              <Button variant="ghost" size="icon" onClick={() => remove(g)} aria-label={`Delete ${g.name}`}>
+              <Button variant="ghost" size="icon" onClick={() => remove(g)} disabled={removing === g.id} aria-label={`Delete ${g.name}`}>
                 <Trash2 />
               </Button>
             </li>
