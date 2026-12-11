@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm";
 import { useState } from "react";
 import { Button } from "@/components/ui/primitives";
 import { CopyButton } from "@/components/copy-button";
@@ -54,7 +55,7 @@ export function PortalAccess({ employeeId, name, state }: { employeeId: string; 
             variant="ghost"
             disabled={!!busy}
             onClick={async () => {
-              if (!window.confirm(`Turn off ${first}'s portal access? They'll be signed out. Their requests stay.`)) return;
+              if (!await confirmDialog(`Turn off ${first}'s portal access? They'll be signed out. Their requests stay.`)) return;
               setBusy("off");
               setError(null);
               const r = await apiRequest(`/api/employees/${employeeId}/portal`, "DELETE");

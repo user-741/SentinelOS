@@ -45,7 +45,7 @@ export const PROTECT_TEMPLATES: TemplateSeed[] = [
     key: "isolate-device",
     name: "Isolate this PC from the network",
     description:
-      "For a PC you think is infected or stolen. Blocks every connection in and out except to SentinelOS (and the DNS and DHCP it needs to find it), so you can still scan, collect information and release it. Uses Windows Firewall policy, which local firewall rules can't override. Optionally releases itself after a number of hours.",
+      "For a PC you think is infected or stolen. Blocks every connection in and out except to SentinelOS (and the DNS and DHCP it needs to find it), so you can still scan, collect information and release it. Uses Windows Firewall block rules, which other firewall rules on the PC can't override, and checks the internet really is blocked before saying it's done. Optionally releases itself after a number of hours.",
     script: String.raw`param([int]$Hours = 0)
 $ErrorActionPreference = 'Stop'
 ${RESULT}
@@ -76,17 +76,45 @@ try {
     @{ since = (Get-Date).ToUniversalTime().ToString('o'); until = $until; console = $consoleIps; profiles = $profiles } | ConvertTo-Json -Depth 5 | Set-Content -Path $isoFile -Encoding UTF8
   }
   Get-NetFirewallRule -PolicyStore localhost -Group $group -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
-  New-NetFirewallRule -PolicyStore localhost -Group $group -DisplayName 'SentinelOS isolation: reach SentinelOS' -Direction Outbound -Action Allow -Protocol TCP -RemoteAddress $consoleIps | Out-Null
-  if ($dns.Count) {
-    New-NetFirewallRule -PolicyStore localhost -Group $group -DisplayName 'SentinelOS isolation: DNS (UDP)' -Direction Outbound -Action Allow -Protocol UDP -RemoteAddress $dns -RemotePort 53 | Out-Null
-    New-NetFirewallRule -PolicyStore localhost -Group $group -DisplayName 'SentinelOS isolation: DNS (TCP)' -Direction Outbound -Action Allow -Protocol TCP -RemoteAddress $dns -RemotePort 53 | Out-Null
+  # Block rules always win over allow rules in Windows Firewall, whatever other rules the PC has
+  # (apps and home PCs often carry broad outbound allow rules). So isolation is a set of block rules
+  # covering every address except SentinelOS, the DNS servers, DHCP and this PC itself.
+  $toNum = { param($ip) $b = [Net.IPAddress]::Parse($ip).GetAddressBytes(); [int64]$b[0] * 16777216 + [int64]$b[1] * 65536 + [int64]$b[2] * 256 + [int64]$b[3] }
+  $toIp = { param([int64]$n) '{0}.{1}.{2}.{3}' -f (($n -shr 24) -band 255), (($n -shr 16) -band 255), (($n -shr 8) -band 255), ($n -band 255) }
+  $except = {
+    param([string[]]$keep)
+    $spans = @(@{ a = [int64]2130706432; b = [int64]2147483647 })
+    foreach ($k in $keep) { $n = & $toNum $k; $spans += @{ a = $n; b = $n } }
+    $spans = @($spans | Sort-Object { $_.a })
+    $out = @(); $start = [int64]0
+    foreach ($sp in $spans) {
+      if ($sp.a -gt $start) { $out += ((& $toIp $start) + '-' + (& $toIp ($sp.a - 1))) }
+      if ($sp.b + 1 -gt $start) { $start = $sp.b + 1 }
+    }
+    if ($start -le 4294967295) { $out += ((& $toIp $start) + '-255.255.255.255') }
+    $out + @('::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff')
   }
-  New-NetFirewallRule -PolicyStore localhost -Group $group -DisplayName 'SentinelOS isolation: DHCP' -Direction Outbound -Action Allow -Protocol UDP -LocalPort 68 -RemotePort 67 | Out-Null
+  $dnsOnly = @($dns | Where-Object { $consoleIps -notcontains $_ })
+  $rule = @{ PolicyStore = 'localhost'; Group = $group; Action = 'Block' }
+  New-NetFirewallRule @rule -DisplayName 'SentinelOS isolation: block TCP out' -Direction Outbound -Protocol TCP -RemoteAddress (& $except ($consoleIps + $dns)) | Out-Null
+  if ($dnsOnly.Count) { New-NetFirewallRule @rule -DisplayName 'SentinelOS isolation: block TCP to DNS servers except DNS' -Direction Outbound -Protocol TCP -RemoteAddress $dnsOnly -RemotePort '1-52', '54-65535' | Out-Null }
+  New-NetFirewallRule @rule -DisplayName 'SentinelOS isolation: block UDP out' -Direction Outbound -Protocol UDP -RemoteAddress (& $except $dns) -RemotePort '1-66', '68-65535' | Out-Null
+  if ($dns.Count) { New-NetFirewallRule @rule -DisplayName 'SentinelOS isolation: block UDP to DNS servers except DNS' -Direction Outbound -Protocol UDP -RemoteAddress $dns -RemotePort '1-52', '54-66', '68-65535' | Out-Null }
+  New-NetFirewallRule @rule -DisplayName 'SentinelOS isolation: block ping out' -Direction Outbound -Protocol ICMPv4 | Out-Null
+  New-NetFirewallRule @rule -DisplayName 'SentinelOS isolation: block ICMPv6 out' -Direction Outbound -Protocol ICMPv6 | Out-Null
+  New-NetFirewallRule @rule -DisplayName 'SentinelOS isolation: block TCP in' -Direction Inbound -Protocol TCP -RemoteAddress (& $except $consoleIps) | Out-Null
+  New-NetFirewallRule @rule -DisplayName 'SentinelOS isolation: block UDP in' -Direction Inbound -Protocol UDP -LocalPort '1-67', '69-65535' | Out-Null
+  New-NetFirewallRule @rule -DisplayName 'SentinelOS isolation: block ping in' -Direction Inbound -Protocol ICMPv4 | Out-Null
+  # Also block by default in the policy, so anything without a rule is stopped too.
   Set-NetFirewallProfile -PolicyStore localhost -Profile Domain, Private, Public -Enabled True -DefaultInboundAction Block -DefaultOutboundAction Block -AllowLocalFirewallRules False -AllowLocalIPsecRules False
-  Start-Sleep -Seconds 2
+  # Windows can take a few seconds to apply policy. Check until it has.
   $t = $targets | Select-Object -First 1
+  $internet = $true
+  for ($i = 0; $i -lt 6 -and $internet; $i++) {
+    Start-Sleep -Seconds 3
+    $internet = (Test-Tcp '1.1.1.1' 443) -or (Test-Tcp '8.8.8.8' 443)
+  }
   $reach = Test-Tcp $t.ip $t.port
-  $internet = Test-Tcp '1.1.1.1' 443
   $checks = @(
     [pscustomobject]@{ name = 'Can still reach SentinelOS'; before = $true; after = $reach; ok = $reach },
     [pscustomobject]@{ name = 'Internet blocked'; before = $false; after = (-not $internet); ok = (-not $internet) }
@@ -94,6 +122,10 @@ try {
   if (-not $reach) {
     Invoke-Release
     Out-Result 'not_fixed' 'Isolating cut this PC off from SentinelOS, so it was undone straight away. Nothing is blocked.' $checks
+    exit 1
+  }
+  if ($internet) {
+    Out-Result 'not_fixed' 'Isolation is switched on, but this PC can still reach the internet, so it is not safely isolated. Another firewall or security product may be overriding Windows Firewall. Release it, then disconnect the PC from the network by hand.' $checks
     exit 1
   }
   $note = ''
@@ -172,7 +204,7 @@ try {
   {
     key: "block-websites",
     name: "Block websites",
-    description: "Blocks the websites you list on this PC (and their www. address) using the Windows hosts file, in a section SentinelOS manages. The list replaces the previous one; 'none' removes all of them. Browsers set to use their own secure DNS may get around it.",
+    description: "Blocks the websites you list on this PC (and their www. address) using the Windows hosts file, in a section SentinelOS manages, and switches off browser secure DNS in Chrome, Edge, Brave and Firefox so they can't get around it. Browsers that are already open need closing and opening again. The list replaces the previous one; 'none' removes all of them.",
     script: String.raw`param([string]$Sites)
 $ErrorActionPreference = 'Stop'
 ${RESULT}
@@ -198,14 +230,45 @@ try {
   }
   Set-Content -Path $file -Value $out -Encoding ASCII
   Clear-DnsClientCache
+  # Browsers with their own secure DNS (DNS over HTTPS) skip the hosts file. While sites are
+  # blocked, switch it off through each browser's policy. Only values SentinelOS set are removed later.
+  $mark = 'HKLM:\SOFTWARE\SentinelOS\WebBlock'
+  $policies = @(
+    @{ name = 'Chrome'; path = 'HKLM:\SOFTWARE\Policies\Google\Chrome'; value = 'DnsOverHttpsMode'; data = 'off'; kind = 'String' },
+    @{ name = 'Edge'; path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; value = 'DnsOverHttpsMode'; data = 'off'; kind = 'String' },
+    @{ name = 'Brave'; path = 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'; value = 'DnsOverHttpsMode'; data = 'off'; kind = 'String' },
+    @{ name = 'Firefox'; path = 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS'; value = 'Enabled'; data = 0; kind = 'DWord' }
+  )
+  $set = @()
+  if ($list.Count) {
+    if (-not (Test-Path $mark)) { New-Item -Path $mark -Force | Out-Null }
+    foreach ($pol in $policies) {
+      if (-not (Test-Path $pol.path)) { New-Item -Path $pol.path -Force | Out-Null }
+      $had = (Get-ItemProperty -Path $pol.path -Name $pol.value -ErrorAction SilentlyContinue) -ne $null
+      $ours = (Get-ItemProperty -Path $mark -Name $pol.name -ErrorAction SilentlyContinue) -ne $null
+      if (-not $had -or $ours) {
+        New-ItemProperty -Path $pol.path -Name $pol.value -Value $pol.data -PropertyType $pol.kind -Force | Out-Null
+        New-ItemProperty -Path $mark -Name $pol.name -Value 1 -PropertyType DWord -Force | Out-Null
+        $set += $pol.name
+      }
+    }
+  } elseif (Test-Path $mark) {
+    foreach ($pol in $policies) {
+      if ((Get-ItemProperty -Path $mark -Name $pol.name -ErrorAction SilentlyContinue) -ne $null) {
+        Remove-ItemProperty -Path $pol.path -Name $pol.value -ErrorAction SilentlyContinue
+      }
+    }
+    Remove-Item -Path $mark -Recurse -Force -ErrorAction SilentlyContinue
+  }
   $checks = @()
   foreach ($s in ($list | Select-Object -First 5)) {
     $blocked = $false
     try { $r = Resolve-DnsName -Name $s -ErrorAction Stop | Where-Object { $_.IPAddress } | Select-Object -First 1; $blocked = ($r.IPAddress -eq '0.0.0.0') } catch { $blocked = $true }
     $checks += [pscustomobject]@{ name = ('Blocked: ' + $s); before = ''; after = $blocked; ok = $blocked }
   }
-  if (-not $list.Count) { Out-Result 'done' 'No websites are blocked by SentinelOS on this PC now.' $checks }
-  else { Out-Result 'done' ('Blocked ' + $list.Count + ' website' + $(if ($list.Count -eq 1) { '' } else { 's' }) + ': ' + ($list -join ', ') + '.') $checks }
+  if ($set.Count) { $checks += [pscustomobject]@{ name = ('Secure DNS switched off so browsers use the block: ' + ($set -join ', ')); before = ''; after = $true; ok = $true } }
+  if (-not $list.Count) { Out-Result 'done' 'No websites are blocked by SentinelOS on this PC now. Browser secure DNS settings SentinelOS changed are back to normal.' $checks }
+  else { Out-Result 'done' ('Blocked ' + $list.Count + ' website' + $(if ($list.Count -eq 1) { '' } else { 's' }) + ': ' + ($list -join ', ') + '. Browsers that are already open keep working sites until they are closed and opened again.') $checks }
   exit 0
 } catch { Write-Error -ErrorAction Continue -Message ('Could not change the hosts file: ' + $_.Exception.Message); exit 1 }`,
     parameters: [{ name: "Sites", type: "string", pattern: SITE_LIST, required: true, description: "Websites, separated by commas (like example.com,games.example), or none to remove all" }],

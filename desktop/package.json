@@ -1,7 +1,7 @@
 {
   "name": "sentinelos-desktop-build",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Build configuration for the SentinelOS desktop app (the app itself lives in ./app)",
   "license": "MIT",
   "author": {

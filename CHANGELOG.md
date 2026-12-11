@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.1 (December 2026)
+
+Fixes found by testing on a real Windows 11 Home PC.
+
+Fixed
+- Isolating a PC now really cuts it off. The old rules could be overridden by allow rules already on the PC, so some PCs could still reach the internet. Isolation now uses block rules, checks that the internet is unreachable, and reports a failure if another firewall lets traffic through.
+- Website blocking now works in Chrome, Edge, Brave and Firefox. They used their own secure DNS and skipped the block. Browsers that are already open need closing and opening again.
+- Remote Desktop commands are no longer offered for Windows Home PCs, which can't accept Remote Desktop.
+- Script errors show just the message, without PowerShell's file path and error codes.
+- Activity and the audit log show readable actions and details instead of raw codes and JSON.
+- Confirmations use the app's own dialog instead of the browser's.
+- A PC's command history and isolation status update by themselves while a command runs.
+- "Get computer information" shows a readable start time. "1 days ago" now reads "yesterday".
+- The 0.7.0 app reported itself as 0.6.0. The build now refuses to package an out-of-date app.
+
 ## 0.7.0 (December 2026)
 
 Changed

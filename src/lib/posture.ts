@@ -60,7 +60,7 @@ export function postureChecks(p: PostureReport | null | undefined): CheckResult[
       detail:
         updAge === null
           ? "Not reported"
-          : `Last update ${updAge === 0 ? "today" : `${updAge} days ago`}${p?.updates?.lastInstalledKb ? ` (${p.updates.lastInstalledKb})` : ""}${p?.updates?.rebootRequired ? ", restart needed" : ""}`,
+          : `Last update ${updAge === 0 ? "today" : updAge === 1 ? "yesterday" : `${updAge} days ago`}${p?.updates?.lastInstalledKb ? ` (${p.updates.lastInstalledKb})` : ""}${p?.updates?.rebootRequired ? ", restart needed" : ""}`,
       fix: "Open Settings > Windows Update, install updates, and restart if asked.",
     },
   ];

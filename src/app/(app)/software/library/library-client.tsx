@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm";
 import { useRefresh } from "@/lib/use-refresh";
 
 import { useRouter } from "next/navigation";
@@ -115,7 +116,7 @@ export function DeletePackageButton({ id, name }: { id: string; name: string }) 
       title="Remove from the library"
       disabled={busy}
       onClick={async () => {
-        if (!window.confirm(`Remove ${name} from the library? This doesn't uninstall it from any PC.`)) return;
+        if (!await confirmDialog(`Remove ${name} from the library? This doesn't uninstall it from any PC.`)) return;
         setBusy(true);
         const r = await apiRequest(`/api/packages/${id}`, "DELETE");
         if (r.ok) await refresh();

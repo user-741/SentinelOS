@@ -32,7 +32,7 @@ export const COMMAND_TEMPLATES: TemplateSeed[] = [
     name: "Get computer information",
     description: "Hostname, OS, build, manufacturer, model, memory and last boot time.",
     script:
-      "Get-ComputerInfo -Property CsName,OsName,OsVersion,OsBuildNumber,CsManufacturer,CsModel,CsTotalPhysicalMemory,OsLastBootUpTime | ConvertTo-Json -Depth 3",
+      "$c = Get-ComputerInfo -Property CsName,OsName,OsVersion,OsBuildNumber,CsManufacturer,CsModel,CsTotalPhysicalMemory,OsLastBootUpTime; [pscustomobject]@{ Name = $c.CsName; Windows = $c.OsName; Version = $c.OsVersion; Build = $c.OsBuildNumber; Manufacturer = $c.CsManufacturer; Model = $c.CsModel; MemoryGB = [math]::Round($c.CsTotalPhysicalMemory / 1GB, 1); LastStarted = $c.OsLastBootUpTime.ToString('d MMM yyyy, h:mm tt') } | ConvertTo-Json",
     parameters: [],
     risk: "READ_ONLY",
     timeoutSec: 60,

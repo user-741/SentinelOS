@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cleanPowerShellErrors } from "@/lib/clean-errors";
 import { prisma } from "@/lib/db";
 import { assertSameOrigin, handler, HttpError } from "@/lib/api";
 import { audit } from "@/lib/audit";
@@ -12,7 +13,7 @@ export const GET = handler(async (_req: Request, ctx: Ctx) => {
   const id = idSchema.parse((await ctx.params).id);
   const job = await prisma.commandExecution.findUnique({ where: { id }, include: { template: { select: { name: true, key: true } }, requestedBy: { select: { name: true } } } });
   if (!job) throw new HttpError(404, "Not found");
-  return NextResponse.json({ job });
+  return NextResponse.json({ job: job && job.stderr ? { ...job, stderr: cleanPowerShellErrors(job.stderr) } : job });
 });
 
 /** Cancels a command that the device has not picked up yet. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm";
 import { useRefresh } from "@/lib/use-refresh";
 
 import { useState } from "react";
@@ -11,7 +12,7 @@ export function SecurityActions() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function run(action: string, text: string) {
-    if (!window.confirm(text)) return;
+    if (!await confirmDialog(text)) return;
     setBusy(true);
     setMsg(null);
     const r = await apiRequest<{ queued: number }>("/api/security/actions", "POST", { action, all: true, confirm: true });
@@ -99,7 +100,7 @@ export function ProtectTools({ canRun }: { canRun: boolean }) {
   const [apps, setApps] = useState("");
   const [mode, setMode] = useState("audit");
   async function run(action: string, parameters: Record<string, string>, confirmText: string) {
-    if (!window.confirm(confirmText)) return;
+    if (!await confirmDialog(confirmText)) return;
     setBusy(action);
     setMsg(null);
     const r = await apiRequest<{ queued: number }>("/api/security/actions", "POST", { action, parameters, all: true, confirm: true });
@@ -129,7 +130,7 @@ export function ProtectTools({ canRun }: { canRun: boolean }) {
       </section>
       <section className="space-y-2 border-t pt-4">
         <h3 className="font-semibold">Blocked websites</h3>
-        <p className="text-muted-foreground">One per line or separated by commas. Their www. address is blocked too. This replaces the previous list; leave it empty to unblock everything.</p>
+        <p className="text-muted-foreground">One per line or separated by commas. Their www. address is blocked too, and browser secure DNS is switched off so browsers can&apos;t get around the block. Browsers that are already open need closing and opening again. This replaces the previous list; leave it empty to unblock everything.</p>
         <textarea aria-label="Websites to block" rows={3} value={sites} onChange={(e) => setSites(e.target.value)} placeholder={"games.example\nstreaming.example"} className="w-full max-w-lg rounded-md border border-input bg-background px-3 py-2 font-mono text-xs placeholder:text-muted-foreground" />
         <Button size="sm" disabled={!!busy} onClick={() => run("block-sites", { Sites: list(sites) || "none" }, list(sites) ? `Block ${list(sites).split(",").length} website(s) on every Windows PC?` : "Remove all websites SentinelOS blocks on every Windows PC?")}>
           {busy === "block-sites" ? "Sending..." : list(sites) ? "Block on every PC" : "Unblock all on every PC"}

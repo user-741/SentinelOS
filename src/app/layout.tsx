@@ -4,6 +4,7 @@ import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./globals.css";
+import { ConfirmHost } from "@/components/confirm";
 
 export const metadata: Metadata = {
   title: { default: "SentinelOS", template: "%s · SentinelOS" },
@@ -43,7 +44,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME }} />
         <script dangerouslySetInnerHTML={{ __html: BUFFER_PAGE_UPDATES }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <ConfirmHost />
+      </body>
     </html>
   );
 }

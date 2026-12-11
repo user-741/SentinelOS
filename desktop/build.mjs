@@ -14,6 +14,31 @@ const cp = (from, to) => fs.cpSync(from, to, { recursive: true, dereference: tru
 
 const standalone = path.join(root, ".next", "standalone");
 if (!fs.existsSync(path.join(standalone, "server.js"))) throw new Error("Run `npm run build` first (Next.js standalone output is missing).");
+// Refuse to package a server built from older code: 0.7.0 once shipped a server that still said 0.6.0.
+{
+  const built = fs.statSync(path.join(root, ".next", "BUILD_ID")).mtimeMs;
+  let newest = { file: "", t: 0 };
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== "generated" && e.name !== "node_modules") walk(f);
+      } else {
+        const t = fs.statSync(f).mtimeMs;
+        if (t > newest.t) newest = { file: f, t };
+      }
+    }
+  };
+  for (const d of ["src", "public", "prisma"]) walk(path.join(root, d));
+  for (const f of ["package.json", "next.config.ts"]) {
+    const t = fs.statSync(path.join(root, f)).mtimeMs;
+    if (t > newest.t) newest = { file: path.join(root, f), t };
+  }
+  if (newest.t > built + 1000) throw new Error(`${path.relative(root, newest.file)} changed after the last \`npm run build\`. Run it again first, so the app ships the current code.`);
+  const version = /APP_VERSION = "([^"]+)"/.exec(fs.readFileSync(path.join(root, "src", "lib", "version.ts"), "utf8"))?.[1];
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
+  if (version !== pkg) throw new Error(`src/lib/version.ts says ${version} but package.json says ${pkg}. Make them match.`);
+}
 const pgsql = path.join(here, "vendor", `pgsql-${platform}-${arch}`);
 if (!fs.existsSync(pgsql)) throw new Error(`PostgreSQL binaries missing. Run: node desktop/scripts/fetch-postgres.mjs ${platform} ${arch}`);
 

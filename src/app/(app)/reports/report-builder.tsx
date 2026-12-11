@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Loader2, Plus, X } from "lucide-react";
@@ -283,7 +284,7 @@ export function DeleteReport({ id, name }: { id: string; name: string }) {
       size="sm"
       disabled={busy}
       onClick={async () => {
-        if (!window.confirm(`Delete the report "${name}"?`)) return;
+        if (!await confirmDialog(`Delete the report "${name}"?`)) return;
         setBusy(true);
         const r = await apiRequest(`/api/reports/${id}`, "DELETE");
         if (r.ok) router.push("/reports");

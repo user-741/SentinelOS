@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cleanPowerShellErrors } from "@/lib/clean-errors";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { handler, HttpError, parseJson } from "@/lib/api";
@@ -30,7 +31,7 @@ export const POST = handler(async (req: Request, ctx: { params: Promise<{ id: st
       status: input.status,
       exitCode: input.exitCode ?? null,
       stdout: input.stdout?.slice(0, MAX) ?? null,
-      stderr: input.stderr?.slice(0, MAX) ?? null,
+      stderr: input.stderr ? cleanPowerShellErrors(input.stderr).slice(0, MAX) : null,
       completedAt: done ? new Date() : null,
     },
   });

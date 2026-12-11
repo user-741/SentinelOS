@@ -7,6 +7,7 @@ import { rdpState } from "@/lib/rdp";
 import { localNetworks } from "@/lib/local-networks";
 import { IsolationControls } from "./isolation";
 import { AskAi } from "@/components/ask-ai";
+import { actionLabel, detailsText } from "@/lib/audit-format";
 import { getAi } from "@/lib/ai";
 import { DeviceUpdateButtons } from "@/app/(app)/updates/update-actions";
 import { parseInstallResult } from "@/lib/updates";
@@ -1018,11 +1019,11 @@ async function ActivityTab({ id }: { id: string }) {
               <tr key={String(l.id)}>
                 <Td className="text-muted-foreground">{formatDateTime(l.occurredAt)}</Td>
                 <Td>{l.actorEmail ?? "system"}</Td>
-                <Td className="font-mono text-xs">{l.action}</Td>
+                <Td className="text-[13px]">{actionLabel(l.action)}</Td>
                 <Td>
                   <Badge tone={l.success ? "ok" : "crit"}>{l.success ? "success" : "failed"}</Badge>
                 </Td>
-                <Td className="max-w-[420px] truncate font-mono text-[11px] text-muted-foreground">{l.details ? JSON.stringify(l.details) : "-"}</Td>
+                <Td className="max-w-[420px] truncate text-xs text-muted-foreground" title={detailsText(l.details) || undefined}>{detailsText(l.details) || "-"}</Td>
               </tr>
             ))}
           </tbody>

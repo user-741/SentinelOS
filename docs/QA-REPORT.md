@@ -1,3 +1,32 @@
+# QA report: SentinelOS 0.7.1
+
+Date: 11 December 2026. First test on a real Windows PC: a second laptop (Windows 11 Home, HP Laptop 15) enrolled in the 0.7.0 desktop app over the local network.
+
+## On the real PC
+
+| Check | Result |
+|---|---|
+| Enrolment, check-ins, metrics, agent self-update (0.4.0 to 0.6.0) | Worked |
+| Security checks (Defender, definitions, firewall pass; BitLocker and updates fail as expected on Home) | Correct |
+| Only Windows scripts offered; "Get computer information" round trip | Worked; start time was unreadable (fixed) |
+| Website blocking | Hosts file and DNS correct, but browsers with secure DNS still opened the site (fixed) |
+| Isolation | Console stayed reachable and release worked, but the PC could still reach the internet (fixed, see below) |
+| Remote desktop panel | Correctly explains Home and suggests Quick Assist; the Turn on command was still offered (now hidden) |
+| Audit trail | Complete; actions and details were shown as raw codes (fixed) |
+
+The new isolation and website blocking scripts have not yet been run on the real PC. They will be checked again after 0.7.1 is installed.
+
+## Automated
+
+| Test | Result |
+|---|---|
+| Unit tests | **222 passed**, 6 skipped |
+| All nine end-to-end suites | **362 checks passed**, no failures |
+| Accessibility scan of the sign-in screen after the contrast fix | **0 issues** |
+| Type check, ESLint, production build | Clean |
+
+---
+
 # QA report: SentinelOS 0.7.0
 
 Date: 11 December 2026. 0.7.0 changes the design, not the behaviour, and the agents are unchanged.

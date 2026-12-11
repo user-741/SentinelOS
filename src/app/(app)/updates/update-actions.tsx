@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm";
 import { useRefresh } from "@/lib/use-refresh";
 
 import { useState } from "react";
@@ -28,7 +29,7 @@ export function UpdateActions({ pageCount, matchingIds }: { pageCount: number; m
     if (action === "install") {
       const what = scope === "All" ? "all available updates" : scope === "SecurityAndCritical" ? "security and critical updates" : "security updates";
       const rs = restart === "IfNeeded" ? " PCs that need it will restart after a 10-minute warning." : " PCs won't be restarted.";
-      if (!window.confirm(`Install ${what} on ${ids.length} PC${ids.length === 1 ? "" : "s"}?${rs}`)) return;
+      if (!await confirmDialog(`Install ${what} on ${ids.length} PC${ids.length === 1 ? "" : "s"}?${rs}`)) return;
     }
     setBusy(true);
     setMsg(null);
@@ -105,7 +106,7 @@ export function DeviceUpdateButtons({ deviceId, hasSecurity }: { deviceId: strin
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function run(body: Record<string, unknown>, confirmText?: string) {
-    if (confirmText && !window.confirm(confirmText)) return;
+    if (confirmText && !await confirmDialog(confirmText)) return;
     setBusy(true);
     setMsg(null);
     const r = await apiRequest("/api/updates", "POST", { deviceIds: [deviceId], ...body });

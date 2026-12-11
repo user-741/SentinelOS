@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm";
 import { useState } from "react";
 import { Button, Input, Label, Select } from "@/components/ui/primitives";
 import { apiRequest } from "@/lib/client-api";
@@ -97,7 +98,7 @@ export function M365Settings({ initial, permissions }: { initial: { tenantId: st
               variant="ghost"
               disabled={!!busy}
               onClick={async () => {
-                if (!window.confirm("Disconnect Microsoft 365? The saved secret is deleted. You can also delete the app registration in Entra ID.")) return;
+                if (!await confirmDialog("Disconnect Microsoft 365? The saved secret is deleted. You can also delete the app registration in Entra ID.")) return;
                 setBusy("remove");
                 const r = await apiRequest("/api/settings/m365", "DELETE");
                 if (r.ok) {

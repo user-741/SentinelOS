@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm";
 import { useRefresh } from "@/lib/use-refresh";
 
 import { useState } from "react";
@@ -350,14 +351,14 @@ export function WorkflowRowActions({ id, name, isEnabled, canRunNow }: { id: str
   return (
     <div className="flex items-center justify-end gap-1">
       {canRunNow && (
-        <Button variant="ghost" size="sm" disabled={busy} onClick={() => window.confirm(`Run "${name}" now on all its PCs?`) && call(`/api/automation/${id}/run`, "POST")}>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={async () => (await confirmDialog(`Run "${name}" now on all its PCs?`)) && call(`/api/automation/${id}/run`, "POST")}>
           <Play /> Run now
         </Button>
       )}
       <Button variant="ghost" size="sm" disabled={busy} onClick={() => call(`/api/automation/${id}`, "PATCH", { isEnabled: !isEnabled })}>
         {isEnabled ? "Turn off" : "Turn on"}
       </Button>
-      <Button variant="ghost" size="icon" aria-label={`Delete ${name}`} disabled={busy} onClick={() => window.confirm(`Delete "${name}" and its history?`) && call(`/api/automation/${id}`, "DELETE")}>
+      <Button variant="ghost" size="icon" aria-label={`Delete ${name}`} disabled={busy} onClick={async () => (await confirmDialog(`Delete "${name}" and its history?`)) && call(`/api/automation/${id}`, "DELETE")}>
         <Trash2 />
       </Button>
     </div>

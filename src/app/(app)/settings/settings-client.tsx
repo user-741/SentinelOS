@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm";
 import { useRefresh } from "@/lib/use-refresh";
 
 import { CopyButton } from "@/components/copy-button";
@@ -135,7 +136,7 @@ export function UserRowActions({ user }: { user: { id: string; role: string; isA
           size="sm"
           disabled={!!busy}
           onClick={async () => {
-            if (!window.confirm(`Turn off two-step sign-in for ${user.name}? Do this only if they've lost their phone and recovery codes. They'll be signed out and can set it up again.`)) return;
+            if (!await confirmDialog(`Turn off two-step sign-in for ${user.name}? Do this only if they've lost their phone and recovery codes. They'll be signed out and can set it up again.`)) return;
             setError(null);
             setBusy("twostep");
             const r = await apiRequest(`/api/users/${user.id}/two-step`, "DELETE");
@@ -437,7 +438,7 @@ export function NotificationSettings({ smtp, channels }: { smtp: { host: string;
                 <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => call(`/api/notifications/${c.id}`, "PATCH", { isEnabled: !c.isEnabled }, c.isEnabled ? "Turned off." : "Turned on.")}>
                   {c.isEnabled ? "Turn off" : "Turn on"}
                 </Button>
-                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => window.confirm(`Delete ${c.name}?`) && call(`/api/notifications/${c.id}`, "DELETE", undefined, "Deleted.")}>
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={async () => (await confirmDialog(`Delete ${c.name}?`)) && call(`/api/notifications/${c.id}`, "DELETE", undefined, "Deleted.")}>
                   Delete
                 </Button>
               </li>
@@ -640,7 +641,7 @@ export function ApiTokens({ tokens }: { tokens: Tok[] }) {
                 variant="ghost"
                 disabled={busy}
                 onClick={async () => {
-                  if (!window.confirm(`Revoke "${t.name}"? Anything using it stops working.`)) return;
+                  if (!await confirmDialog(`Revoke "${t.name}"? Anything using it stops working.`)) return;
                   setBusy(true);
                   const r = await apiRequest(`/api/tokens/${t.id}`, "DELETE");
                   if (!r.ok) {

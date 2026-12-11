@@ -211,7 +211,7 @@ async function main() {
   const rdpText = await rdp.text();
   check("Connect returns a Remote Desktop file for the PC", rdp.status === 200 && rdp.headers.get("content-type") === "application/x-rdp" && rdpText.includes("full address:s:192.168.1.50") && rdpText.includes("prompt for credentials:i:1"));
   const audit = (await consoleReq("GET", `/devices/${dev.id}?tab=activity`)).text;
-  check("the connection is in the PC's activity log", audit.includes("remote.connect"));
+  check("the connection is in the PC's activity log", audit.includes("Opened Remote Desktop"));
   check("Remote Desktop being turned on is on the change timeline", (await consoleReq("GET", `/api/export/changes?device=${dev.id}`)).text.includes("Remote Desktop turned on"));
 
   /* ---------- Cleared alerts ---------- */

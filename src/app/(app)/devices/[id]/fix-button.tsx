@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm";
 import { useRefresh } from "@/lib/use-refresh";
 
 import { useState } from "react";
@@ -19,7 +20,7 @@ export function FixButton({ deviceId, templateKey, name, confirmText, parameters
         variant={variant}
         disabled={busy}
         onClick={async () => {
-          if (confirmText && !window.confirm(`${name}\n\n${confirmText}\n\nRun it now?`)) return;
+          if (confirmText && !await confirmDialog(`${name}\n\n${confirmText}\n\nRun it now?`)) return;
           setBusy(true);
           setError(null);
           const r = await apiRequest(`/api/devices/${deviceId}/commands`, "POST", { templateKey, parameters: parameters ?? {}, confirm: true });

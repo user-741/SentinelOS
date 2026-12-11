@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { actionLabel, detailsText } from "@/lib/audit-format";
 import { redirect } from "next/navigation";
 import { ScrollText } from "lucide-react";
 import { prisma } from "@/lib/db";
@@ -80,7 +81,10 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
                 <tr key={String(l.id)}>
                   <Td className="text-muted-foreground">{formatDateTime(l.occurredAt)}</Td>
                   <Td>{l.actorEmail ?? "system"}</Td>
-                  <Td className="font-mono text-xs">{l.action}</Td>
+                  <Td>
+                    <div className="text-[13px]">{actionLabel(l.action)}</div>
+                    <div className="font-mono text-[11px] text-muted-foreground">{l.action}</div>
+                  </Td>
                   <Td>
                     {l.device ? (
                       <Link href={`/devices/${l.device.id}?tab=activity`} className="hover:text-primary">
@@ -96,8 +100,8 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
                     <Badge tone={l.success ? "ok" : "crit"}>{l.success ? "success" : "failed"}</Badge>
                   </Td>
                   <Td className="font-mono text-xs text-muted-foreground">{l.ipAddress ?? "-"}</Td>
-                  <Td className="max-w-[380px] truncate font-mono text-[11px] text-muted-foreground" title={l.details ? JSON.stringify(l.details) : undefined}>
-                    {l.details ? JSON.stringify(l.details) : "-"}
+                  <Td className="max-w-[380px] truncate text-xs text-muted-foreground" title={detailsText(l.details) || undefined}>
+                    {detailsText(l.details) || "-"}
                   </Td>
                 </tr>
               ))}

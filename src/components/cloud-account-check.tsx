@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/confirm";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Badge, Button, Input, Label } from "@/components/ui/primitives";
@@ -39,7 +40,7 @@ export function CloudAccountCheck({ defaultUpn = "", canBlock }: { defaultUpn?: 
 
   async function act(action: CloudAction) {
     const name = r?.account.displayName || upn;
-    if (!window.confirm(ACTION[action].confirm(name))) return;
+    if (!await confirmDialog(ACTION[action].confirm(name))) return;
     setBusy(action);
     setError(null);
     setDone(null);

@@ -46,12 +46,19 @@ export function CommandConsole({ deviceId, canRun, canRunDestructive, offline }:
     load();
   }, [load]);
 
-  // Refresh while anything is in flight.
+  // Refresh quickly while anything is in flight, and every 15 seconds otherwise, so jobs started
+  // elsewhere (the Security tab, automation, another technician) show up without reloading.
   const active = history.some((h) => ACTIVE.has(h.status));
   useEffect(() => {
-    if (!active) return;
-    const t = setInterval(load, 3000);
-    return () => clearInterval(t);
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, active ? 3000 : 15000);
+    const onShow = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [active, load]);
 
   useEffect(() => {

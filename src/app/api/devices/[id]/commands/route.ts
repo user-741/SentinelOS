@@ -14,9 +14,12 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = handler(async (_req: Request, ctx: Ctx) => {
   await requirePermission("commands:view");
   const deviceId = idSchema.parse((await ctx.params).id);
-  const platform = (await prisma.device.findUnique({ where: { id: deviceId }, select: { platform: true } }))?.platform ?? "windows";
+  const dev = await prisma.device.findUnique({ where: { id: deviceId }, select: { platform: true, osName: true } });
+  const platform = dev?.platform ?? "windows";
+  // Windows Home can't accept Remote Desktop, so don't offer to turn it on or off there.
+  const hidden = /\bHome\b/i.test(dev?.osName ?? "") ? ["enable-remote-desktop", "disable-remote-desktop"] : [];
   const [templates, history] = await Promise.all([
-    prisma.commandTemplate.findMany({ where: { isEnabled: true, platforms: { has: platform } }, orderBy: [{ risk: "asc" }, { name: "asc" }], select: { key: true, name: true, description: true, parameters: true, risk: true, requiresConfirmation: true } }),
+    prisma.commandTemplate.findMany({ where: { isEnabled: true, platforms: { has: platform }, key: { notIn: hidden } }, orderBy: [{ risk: "asc" }, { name: "asc" }], select: { key: true, name: true, description: true, parameters: true, risk: true, requiresConfirmation: true } }),
     prisma.commandExecution.findMany({
       where: { deviceId },
       orderBy: { createdAt: "desc" },
