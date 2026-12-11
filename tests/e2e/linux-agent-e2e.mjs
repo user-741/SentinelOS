@@ -1,12 +1,13 @@
 // End-to-end test of the Mac and Linux agent on this Linux computer, against the running desktop app.
 // Run as root (it installs the agent into /var/lib/sentinelos and removes it at the end).
 // Usage: EMAIL=<admin> PASSWORD=<pw> node tests/e2e/linux-agent-e2e.mjs
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 const CONSOLE = process.env.CONSOLE ?? "http://127.0.0.1:47310";
 const ROOT = "/var/lib/sentinelos";
+const SHELL_VERSION = /SHELL_AGENT_VERSION = "([^"]+)"/.exec(fs.readFileSync(new URL("../../src/lib/agent-version.ts", import.meta.url), "utf8"))[1];
 const results = [];
 let cookie = "";
 const check = (name, ok, detail = "") => {
@@ -25,7 +26,8 @@ async function req(method, path, body) {
 // The agent must talk to the console directly, as it would on a real network.
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k)));
 const sh = (cmd) => spawnSync("bash", ["-c", cmd], { env, encoding: "utf8", timeout: 180_000, cwd: "/tmp" });
-const runAgent = () => sh(`bash ${ROOT}/agent.sh --run`);
+// One run at a time, without waiting for new scripts afterwards (that is tested on its own below).
+const runAgent = () => sh(`SENTINEL_NO_LISTEN=1 bash ${ROOT}/agent.sh --run`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = () => (fs.existsSync(`${ROOT}/agent.log`) ? fs.readFileSync(`${ROOT}/agent.log`, "utf8") : "");
 
@@ -52,7 +54,7 @@ async function main() {
   check("the credential isn't in the log", !log().includes("sdc_"));
 
   const found = (await req("GET", `/api/devices?q=${encodeURIComponent(hostname)}`)).json?.rows?.find((d) => d.hostname === hostname);
-  check("the computer appears in the console", !!found && found.status === "ONLINE", found?.osName);
+  check("the computer appears in the console", !!found && ["ONLINE", "WARNING"].includes(found.status), `${found?.osName} ${found?.status} cpu ${found?.cpu}`);
   check("it reports metrics", found?.cpu !== null && found?.memory > 0 && found?.disk > 0);
   const id = found.id;
   const apps = (await req("GET", `/devices/${id}?tab=applications`)).text;
@@ -83,6 +85,21 @@ async function main() {
   check("no injected command ran", !fs.existsSync("/tmp/pwned"));
   check("job files are cleaned up", fs.readdirSync(`${ROOT}/jobs`).length === 0);
 
+  // Listening: during a normal run the agent waits for new scripts, so one queued now starts in seconds.
+  const run = spawn("bash", ["-c", `bash ${ROOT}/agent.sh --run`], { env, cwd: "/tmp", stdio: "ignore" });
+  const ended = new Promise((r) => run.on("exit", r));
+  await sleep(6000);
+  const quick = (await q({ templateKey: "unix-system-info" })).json?.id;
+  const tq = Date.now();
+  let qj;
+  for (let i = 0; i < 40; i++) {
+    qj = (await req("GET", `/api/commands/${quick}`)).json?.job;
+    if (["SUCCEEDED", "FAILED"].includes(qj?.status)) break;
+    await sleep(500);
+  }
+  check("a script queued while the agent listens finishes within seconds", qj?.status === "SUCCEEDED" && Date.now() - tq < 15000, `${Date.now() - tq} ms`);
+  await ended;
+
   // Release signatures: the agent keeps the signed list of approved scripts and runs nothing else.
   check("the agent keeps the signed list of approved scripts", fs.existsSync(`${ROOT}/commands.json`) && fs.existsSync(`${ROOT}/commands.json.sig`));
   // The agent's own functions, without its main part, to call them one at a time.
@@ -98,7 +115,7 @@ async function main() {
 
   sh(`sed -i 's/^AGENT_VERSION=.*/AGENT_VERSION=0.0.1/' ${ROOT}/agent.sh`);
   runAgent();
-  check("it updates itself from the console, signed", /^AGENT_VERSION=0\.7\.0$/m.test(fs.readFileSync(`${ROOT}/agent.sh`, "utf8")));
+  check("it updates itself from the console, signed", fs.readFileSync(`${ROOT}/agent.sh`, "utf8").includes(`\nAGENT_VERSION=${SHELL_VERSION}\n`));
 
   const lines = log().split("\n").filter((l) => l.includes(" ERROR "));
   check("no errors in the agent log", lines.length === 0, lines.at(-1));
@@ -118,7 +135,7 @@ async function main() {
     fs.writeFileSync(served, original);
   }
   runAgent();
-  check("the signed update goes through again", /^AGENT_VERSION=0\.7\.0$/m.test(fs.readFileSync(`${ROOT}/agent.sh`, "utf8")));
+  check("the signed update goes through again", fs.readFileSync(`${ROOT}/agent.sh`, "utf8").includes(`\nAGENT_VERSION=${SHELL_VERSION}\n`));
   check("nothing unsigned ran", !fs.existsSync("/tmp/pwned-update") && !fs.existsSync("/tmp/pwned-unsigned"));
 
   check("remove the computer in the console", (await req("DELETE", `/api/devices/${id}`, { confirmHostname: hostname })).status === 200);

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { INTERNAL_TEMPLATES } from "@/lib/jobs";
+import { signalDevices } from "@/lib/job-signal";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { assertSameOrigin, handler, HttpError, parseJson } from "@/lib/api";
@@ -54,6 +55,7 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
   if (!checked.ok) throw new HttpError(422, checked.error);
 
   const job = await prisma.commandExecution.create({ data: { templateId: template.id, deviceId, requestedById: user.id, parameters: checked.values } });
+  signalDevices([deviceId]);
   await audit({
     actor: user,
     action: "command.queue",

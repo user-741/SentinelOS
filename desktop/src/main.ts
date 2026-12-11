@@ -206,12 +206,13 @@ async function boot() {
     log(`Staff portal unavailable: ${String(e)}`);
   }
   const serverLog = fs.createWriteStream(path.join(logDir, "server.log"), { flags: "a" });
-  server = spawn(process.execPath, [path.join(paths.server, "server.js")], {
+  server = spawn(process.execPath, [path.join(paths.server, "sentinel-start.cjs")], {
     cwd: paths.server,
     windowsHide: true,
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: "1",
+      SENTINEL_PARENT_PID: String(process.pid),
       NODE_ENV: "production",
       PORT: String(port),
       HOSTNAME: "127.0.0.1",

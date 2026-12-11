@@ -1,6 +1,6 @@
 {
   "name": "sentinelos",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "private": true,
   "description": "SentinelOS - enterprise endpoint monitoring and remote IT support platform",
   "scripts": {
@@ -81,5 +81,11 @@
     "type": "git",
     "url": "https://github.com/user-741/SentinelOS.git"
   },
-  "homepage": "https://github.com/user-741/SentinelOS"
+  "homepage": "https://github.com/user-741/SentinelOS",
+  "overrides": {
+    "tar": "8.1.7",
+    "minimatch@>=7 <11.0.8": "11.0.12",
+    "effect": "3.22.6",
+    "postcss": "$postcss"
+  }
 }

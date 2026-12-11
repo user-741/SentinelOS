@@ -35,6 +35,8 @@ export const POST = handler(async (req: Request) => {
     servers: agentEndpoint()?.urls ?? [],
     // The current signed list of approved scripts. Agents only run scripts that are in it.
     commandsHash: commandListHash(),
+    // Agents that support it wait on /api/agent/wait between check-ins, so commands start in seconds.
+    listen: true,
     // Agent protection (Windows): lock the agent, and the hash it checks a removal code against.
     protection: await protectionFor({ ...device, platform: body.facts.platform ?? device.platform }, protectOn),
     portal: shortcut && url ? { enabled: true, url, cert: process.env.SENTINEL_PORTAL_CERT || null } : { enabled: false },

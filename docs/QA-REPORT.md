@@ -1,3 +1,20 @@
+# QA report: SentinelOS 0.7.6
+
+Date: 11 December 2026. Commands start within seconds, dependency security updates.
+
+| Test | Result |
+|---|---|
+| Unit tests | **242 passed**, 6 skipped |
+| Waiting agent told about a new command (console side) | Heard within about 1 second; an idle wait ends on time |
+| Real Mac and Linux agent: a script queued while it listens | Finished in about 1.6 seconds (was up to a minute) |
+| All 12 end-to-end suites | **439 checks passed**, no failures |
+| Console server left running after the app is killed | Now stops itself within about 3 seconds (before, it kept running and used about half a processor core) |
+| npm audit, packages shipped in the app | **0 vulnerabilities** (glob, used only by the build tools, remains) |
+
+The Windows agent's listening loop has not yet run on a real Windows PC. It will be checked on the Windows 11 Home test laptop.
+
+---
+
 # QA report: SentinelOS 0.7.4
 
 Date: 11 December 2026. Adds built-in remote control.

@@ -78,7 +78,7 @@ The SentinelOS agent is plain PowerShell that ships with every copy of Windows, 
 - a scheduled task named **SentinelOS Agent**, visible in Task Scheduler, that runs every minute as SYSTEM;
 - a second task, **SentinelOS Agent Watchdog**, that runs every 30 minutes and repairs the first one if it was deleted, turned off or stuck.
 
-Every minute it reports CPU, memory, disk and network use. Every hour, and a few minutes after install, it also reports installed apps, services, processes, network adapters, recent failed sign-ins and system errors, and the security checks. It runs commands only when a technician requests an approved one.
+Every minute it reports CPU, memory, disk and network use. Every hour, and a few minutes after install, it also reports installed apps, services, processes, network adapters, recent failed sign-ins and system errors, and the security checks. It runs commands only when a technician requests an approved one. Between check-ins it keeps a connection open to SentinelOS, so a command starts within a few seconds of being requested.
 
 It does **not** record the screen or keystrokes, read personal files, look at browsing, or collect passwords, and it doesn't hide itself. [PRIVACY.md](PRIVACY.md) lists exactly what it collects.
 

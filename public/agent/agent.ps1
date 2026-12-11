@@ -21,7 +21,7 @@
 param([switch]$Enroll, [string]$Token, [switch]$Watchdog, [switch]$RegisterTasks, [switch]$Uninstall, [string]$Code, [string]$By)
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '0.8.0'
+$AgentVersion = '0.8.1'
 $Root = Join-Path $env:ProgramData 'SentinelOS\Agent'
 $ConfigFile = Join-Path $Root 'config.json'
 $CredFile = Join-Path $Root 'credential.bin'
@@ -879,6 +879,20 @@ try {
   Update-Agent ([string]$r.Body.latestAgentVersion)
   $State['lastRunMs'] = [int]((Get-Date) - $started).TotalMilliseconds
   Save-State
+  # Until the next run starts (about a minute after this one), wait for new commands on an open
+  # connection, so they start within seconds instead of at the next check-in.
+  if ($r.Body.listen) {
+    $until = $started.AddSeconds(52)
+    while ((Get-Date) -lt $until) {
+      $left = [int][math]::Floor(($until - (Get-Date)).TotalSeconds)
+      if ($left -lt 2) { break }
+      $w = Send-Json '/api/agent/wait' @{ seconds = [math]::Min(25, $left) } $credential
+      if ($w.Status -ne 200) { break }
+      if ($w.Body.pendingJobs -gt 0) { Invoke-Jobs $credential }
+      Update-BackgroundJobs $credential
+    }
+    Save-State
+  }
 } catch {
   Write-Log "Error: $($_.Exception.Message)"
   try {

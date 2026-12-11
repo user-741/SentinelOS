@@ -115,7 +115,7 @@ elif [ -d /etc/cron.d ]; then
 else
   fail "this computer has neither systemd nor cron, so the agent can't run on a schedule."
 fi
-bash "$ROOT/agent.sh" --run
+SENTINEL_NO_LISTEN=1 bash "$ROOT/agent.sh" --run
 
 say ""
 say "Done. $(hostname -s 2>/dev/null || hostname) is now monitored by SentinelOS."

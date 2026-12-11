@@ -1,4 +1,5 @@
 import "server-only";
+import { signalDevices } from "@/lib/job-signal";
 import { prisma } from "@/lib/db";
 import { validateParams, type ParamSpec } from "@/lib/command-params";
 import { HttpError } from "@/lib/api";
@@ -52,6 +53,7 @@ export async function queueOnDevices(o: QueueOptions) {
         workflowRunId: o.workflowRunId ?? null,
       })),
     });
+  signalDevices(ok.map((d) => d.id));
   return { template, queued: ok.length, skipped, parameters: checked.values };
 }
 

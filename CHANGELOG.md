@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.6 (December 2026)
+
+Faster
+- Commands, scripts and remote control now start within a few seconds instead of waiting for the PC's next check-in. Between check-ins each agent keeps a connection open to SentinelOS, which tells it the moment something is queued. The Windows agent updates itself to 0.8.1 and the Mac and Linux agent to 0.7.1 to add this.
+
+Security
+- Updated PostCSS, node-tar, minimatch and effect to versions without known vulnerabilities. npm audit reports none in the packages SentinelOS ships.
+
 ## 0.7.5 (December 2026)
 
 Fixed

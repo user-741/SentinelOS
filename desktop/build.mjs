@@ -52,6 +52,7 @@ fs.mkdirSync(stage, { recursive: true });
 cp(standalone, path.join(stage, "server"));
 cp(path.join(root, ".next", "static"), path.join(stage, "server", ".next", "static"));
 cp(path.join(root, "public"), path.join(stage, "server", "public"));
+fs.copyFileSync(path.join(here, "src", "server-start.cjs"), path.join(stage, "server", "sentinel-start.cjs"));
 // Never ship local environment files or build caches.
 for (const f of fs.readdirSync(path.join(stage, "server"))) if (f.startsWith(".env")) fs.rmSync(path.join(stage, "server", f), { force: true });
 fs.rmSync(path.join(stage, "server", ".next", "cache"), { recursive: true, force: true });

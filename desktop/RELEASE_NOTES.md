@@ -2,6 +2,10 @@ SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and r
 
 [Code signing policy](https://github.com/user-741/SentinelOS/blob/main/CODE_SIGNING.md)
 
+**What's new in 0.7.6**
+- **Commands start in seconds:** PCs no longer wait for their next check-in to pick up commands, scripts and remote control. Agents update themselves.
+- Dependency security updates.
+
 **Fixed in 0.7.5**
 - Installing the agent on a new PC works again, Copy buttons copy, and remote control connects.
 

@@ -10,7 +10,7 @@
 #   agent.sh --run              one check-in (what the timer runs)
 #   agent.sh --job <id> <sec>   internal: run one queued script and report the result
 
-AGENT_VERSION=0.7.0
+AGENT_VERSION=0.7.1
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
 export LC_ALL=C
@@ -332,11 +332,27 @@ checkin() {
       [ "$(num "$(jnum pendingJobs "$out")")" != 0 ] && fetch_jobs
       update_servers "$out"
       self_update "$(jget latestAgentVersion "$out")"
+      [ -z "${SENTINEL_NO_LISTEN:-}" ] && jbool listen "$out" && listen_for_jobs "$start"
       ;;
     410) removed ;;
     000) err "Could not reach SentinelOS at $(cfg SERVERS)" ;;
     *) err "Check-in failed (HTTP $CODE): $(head -c 300 "$out" 2>/dev/null)" ;;
   esac
+}
+
+# Until the next run (about a minute after this one started), wait for new scripts on an open
+# connection, so they start within seconds instead of at the next check-in.
+listen_for_jobs() {
+  local until=$(($1 + 52)) left w="$TMP/wait.json" wo="$TMP/wait-out.json"
+  while :; do
+    left=$((until - $(date +%s)))
+    [ "$left" -lt 2 ] && break
+    [ "$left" -gt 25 ] && left=25
+    printf '{"seconds":%s}' "$left" >"$w"
+    post /api/agent/wait "$w" "$wo"
+    [ "$CODE" = 200 ] || break
+    [ "$(num "$(jnum pendingJobs "$wo")")" != 0 ] && fetch_jobs
+  done
 }
 
 # Add new console addresses (a new IP or a VPN name) that the console reports. The pinned key stays the same.

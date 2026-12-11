@@ -91,6 +91,20 @@ async function main() {
   const lci = await agent("POST", "/api/agent/checkin", { agentVersion: "0.6.0", facts: { ...facts(), hostname: host + "-LX", osName: "Ubuntu 24.04", platform: "linux" }, metrics }, lx.json?.credential);
   check("Linux agents aren't asked to lock", lci.status === 200 && lci.json?.protection === undefined);
 
+  // Commands start within seconds: the agent waits on /api/agent/wait and is woken when one is queued.
+  const t0 = Date.now();
+  const waiting = agent("POST", "/api/agent/wait", { seconds: 20 }, cred);
+  await new Promise((r) => setTimeout(r, 1500));
+  await req("POST", `/api/devices/${dev.id}/commands`, { templateKey: "get-computer-info", parameters: {}, confirm: true });
+  const woke = await waiting;
+  const took = Date.now() - t0;
+  check("a waiting PC hears about a new command within seconds", woke.status === 200 && woke.json?.pendingJobs >= 1 && took < 5000, `${took} ms`);
+  await agent("POST", "/api/agent/jobs", {}, cred);
+  const tIdle = Date.now();
+  const idle = await agent("POST", "/api/agent/wait", { seconds: 2 }, cred);
+  check("with nothing to do it answers when its wait is up", idle.status === 200 && idle.json?.pendingJobs === 0 && Date.now() - tIdle >= 1800);
+  check("the check-in tells agents to listen", (await agent("POST", "/api/agent/checkin", { agentVersion: "0.8.1", facts: facts(), metrics }, cred)).json?.listen === true);
+
   // Removed on the PC with the code.
   const bye = await agent("POST", "/api/agent/goodbye", { by: "CAMERON\\latif" }, cred);
   check("the agent says goodbye before removing itself", bye.status === 200, bye.text.slice(0, 100));

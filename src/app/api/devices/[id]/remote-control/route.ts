@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit";
 import { clientIp, requirePermission } from "@/lib/auth/session";
 import { idSchema } from "@/lib/validation";
 import { rateLimit } from "@/lib/rate-limit";
+import { signalDevices } from "@/lib/job-signal";
 import { bannerName, PASS_VALID_MS, signPass } from "@/lib/remote-token";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -45,6 +46,7 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
   const job = await prisma.commandExecution.create({
     data: { templateId: template.id, deviceId: id, requestedById: user.id, parameters: { Token: agentPass, Technician: bannerName(user.name) } },
   });
+  signalDevices([id]);
   // The PC's pass is kept out of the audit log; it only works once, for five minutes.
   await audit({ actor: user, action: "remote.control.start", targetType: "Device", targetId: id, deviceId: id, success: true, ipAddress: await clientIp(), details: { hostname: device.hostname, reason, session, job: job.id } });
   return NextResponse.json({ session, job: job.id, viewerUrl: `ws://127.0.0.1:${port}/remote/viewer?token=${encodeURIComponent(viewerPass)}` }, { status: 201, headers: { "cache-control": "no-store" } });
