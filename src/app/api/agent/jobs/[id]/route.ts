@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit";
 import { authenticateAgent } from "@/lib/agent-ingest";
 import { idSchema } from "@/lib/validation";
 import { onJobFinished } from "@/lib/jobs";
+import { redactRemoteControl } from "@/lib/remote-control";
 
 const MAX = 256 * 1024;
 const body = z.object({
@@ -30,7 +31,8 @@ export const POST = handler(async (req: Request, ctx: { params: Promise<{ id: st
     data: {
       status: input.status,
       exitCode: input.exitCode ?? null,
-      stdout: input.stdout?.slice(0, MAX) ?? null,
+      // The remote-control password is stored only encrypted (onJobFinished), never in the output.
+      stdout: input.stdout ? (job.template.key === "setup-remote-control" ? redactRemoteControl(input.stdout) : input.stdout).slice(0, MAX) : null,
       stderr: input.stderr ? cleanPowerShellErrors(input.stderr).slice(0, MAX) : null,
       completedAt: done ? new Date() : null,
     },

@@ -96,6 +96,13 @@ export async function onJobFinished(job: { id: string; deviceId: string; request
     await finishWorkflowRuns();
     return;
   }
+  if (key === "setup-remote-control") {
+    const { parseRemoteControl } = await import("@/lib/remote-control");
+    const { encryptSecret } = await import("@/lib/auth/totp");
+    const r = parseRemoteControl(job.stdout);
+    if (r) await prisma.device.update({ where: { id: job.deviceId }, data: { rustdeskId: r.id, rustdeskPassword: encryptSecret(r.password), rustdeskVersion: r.version } });
+  }
+  if (key === "remove-remote-control") await prisma.device.update({ where: { id: job.deviceId }, data: { rustdeskId: null, rustdeskPassword: null, rustdeskVersion: null } });
   if (key === "scan-windows-updates") {
     const { parseUpdateScan, storeUpdateScan } = await import("@/lib/updates");
     const scan = parseUpdateScan(job.stdout);

@@ -128,7 +128,13 @@ export default async function DevicePage({ params, searchParams }: Props) {
         </div>
         <div className="flex flex-wrap gap-2">
           {can(user.role, "remote:connect") && (
-            <RemoteDesktopButton deviceId={id} hostname={device.hostname} state={rdpState(device, localNetworks())} canEnable={can(user.role, "commands:execute")} />
+            <RemoteDesktopButton
+              deviceId={id}
+              hostname={device.hostname}
+              state={rdpState(device, localNetworks())}
+              canEnable={can(user.role, "commands:execute")}
+              rustdesk={device.platform === "windows" ? { id: device.rustdeskId, version: device.rustdeskVersion, pending: !device.rustdeskId && (await prisma.commandExecution.count({ where: { deviceId: id, template: { key: "setup-remote-control" }, status: { in: ["QUEUED", "RUNNING"] } } })) > 0 } : null}
+            />
           )}
           {can(user.role, "commands:execute") && (
             <Link href={tabHref("commands")} className={buttonVariants({ variant: "secondary" })}>

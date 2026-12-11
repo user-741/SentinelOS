@@ -1,6 +1,6 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (applied for, December 2026). Until it's approved, releases are not signed.
+Releases of the app and installer are not code-signed yet, so Windows SmartScreen may warn before running the installer. SentinelOS is free, and signing is planned through a free programme for open source projects. The agent scripts that run on managed computers are always signed (see below).
 
 ## What is signed
 
@@ -18,7 +18,7 @@ SentinelOS has one maintainer. Changes from anyone else are reviewed by the main
 
 ## Privacy
 
-SentinelOS will not transfer any information to other networked systems unless specifically requested by the user. It runs on your own computer, and your devices report only to your own console. The only outside request is an optional check for new versions on GitHub, which sends nothing about your computers and can be turned off in Settings.
+SentinelOS will not transfer any information to other networked systems unless specifically requested by the user. It runs on your own computer, and your devices report only to your own console. The only outside requests are an optional check for new versions on GitHub, which sends nothing about your computers and can be turned off in Settings, and, only when someone sets up remote control on a PC, RustDesk's own download and its connection servers.
 
 ## What SentinelOS does to a computer
 
@@ -65,7 +65,7 @@ Optional: `SIGN_TIMESTAMP_URL` to use your provider's timestamp server, and `SIG
 Check the result:
 
 ```powershell
-Get-AuthenticodeSignature .\desktop\dist\SentinelOS-Setup-0.7.3.exe | Format-List Status, SignerCertificate
+Get-AuthenticodeSignature .\desktop\dist\SentinelOS-Setup-0.7.4.exe | Format-List Status, SignerCertificate
 ```
 
 ### Signing policy

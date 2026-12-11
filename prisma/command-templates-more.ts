@@ -248,6 +248,74 @@ exit 0`,
     requiresConfirmation: true,
   },
 
+  /* ---------- Remote control (RustDesk) ---------- */
+  {
+    key: "setup-remote-control",
+    name: "Set up remote control",
+    description: "Installs RustDesk 1.5.0 (free and open source) so you can see and control this PC from anywhere, on every Windows edition including Home. The download is checked against its known fingerprint and its publisher's signature. Sets a new random password, which SentinelOS keeps encrypted. Running it again changes the password.",
+    script: String.raw`$ErrorActionPreference = 'Stop'
+# RustDesk 1.5.0 from RustDesk's own GitHub releases. Only this exact file is installed: its SHA-256
+# must match, and it must carry a valid signature from its publisher (PURSLANE).
+$url = 'https://github.com/rustdesk/rustdesk/releases/download/1.5.0/rustdesk-1.5.0-x86_64.exe'
+$sha = '8555777215510D83D2D61C9DC984E4FCC838BD7E79F9D18A42585431F5E8BB47'
+$exe = Join-Path $env:ProgramFiles 'RustDesk\rustdesk.exe'
+if (-not (Test-Path $exe)) {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $setup = Join-Path $env:TEMP 'sentinelos-rustdesk-setup.exe'
+  (New-Object Net.WebClient).DownloadFile($url, $setup)
+  if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $sha) { Remove-Item $setup -Force; Write-Error -ErrorAction Continue -Message 'The RustDesk download did not match the expected file, so it was not installed.'; exit 3 }
+  $sig = Get-AuthenticodeSignature $setup
+  if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=PURSLANE') { Remove-Item $setup -Force; Write-Error -ErrorAction Continue -Message 'The RustDesk download is not signed by its publisher, so it was not installed.'; exit 3 }
+  Start-Process -FilePath $setup -ArgumentList '--silent-install' -Wait
+  Remove-Item $setup -Force -ErrorAction SilentlyContinue
+}
+for ($i = 0; $i -lt 40; $i++) {
+  $svc = Get-Service -Name RustDesk -ErrorAction SilentlyContinue
+  if ((Test-Path $exe) -and $svc -and $svc.Status -eq 'Running') { break }
+  if ($svc) { Start-Service -Name RustDesk -ErrorAction SilentlyContinue }
+  Start-Sleep -Seconds 3
+}
+if (-not (Test-Path $exe)) { Write-Error -ErrorAction Continue -Message 'RustDesk did not install.'; exit 4 }
+# A new random password for unattended access (20 characters, nothing easily confused).
+$chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+$bytes = New-Object byte[] 20
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$pw = -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
+& $exe --password $pw | Out-Null
+$id = ''
+for ($i = 0; $i -lt 20 -and $id -notmatch '^\d{6,12}$'; $i++) {
+  Start-Sleep -Seconds 3
+  $id = ((& $exe --get-id | Out-String) -replace '\s', '')
+}
+if ($id -notmatch '^\d{6,12}$') { Write-Error -ErrorAction Continue -Message 'RustDesk is installed but did not report its ID yet. Run this again in a minute.'; exit 5 }
+$version = (Get-Item $exe).VersionInfo.ProductVersion
+"Remote control is ready. RustDesk ID: $id"
+'SENTINELOS_REMOTE_CONTROL ' + (@{ id = $id; password = $pw; version = [string]$version } | ConvertTo-Json -Compress)
+exit 0`,
+    parameters: [],
+    risk: "DISRUPTIVE",
+    timeoutSec: 600,
+    requiresConfirmation: true,
+  },
+  {
+    key: "remove-remote-control",
+    name: "Remove remote control",
+    description: "Uninstalls RustDesk from this PC, so it can no longer be controlled remotely with it.",
+    script: String.raw`$ErrorActionPreference = 'Stop'
+$exe = Join-Path $env:ProgramFiles 'RustDesk\rustdesk.exe'
+if (Test-Path $exe) {
+  & $exe --uninstall | Out-Null
+  for ($i = 0; $i -lt 20 -and (Get-Service -Name RustDesk -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 3 }
+}
+if (Get-Service -Name RustDesk -ErrorAction SilentlyContinue) { Write-Error -ErrorAction Continue -Message 'RustDesk is still installed. Remove it from Settings, Apps on the PC.'; exit 4 }
+'Remote control removed.'
+'SENTINELOS_REMOTE_CONTROL_REMOVED'
+exit 0`,
+    parameters: [],
+    risk: "DISRUPTIVE",
+    timeoutSec: 180,
+    requiresConfirmation: true,
+  },
   /* ---------- Remote Desktop ---------- */
   {
     key: "enable-remote-desktop",
@@ -255,7 +323,7 @@ exit 0`,
     description: "Allows Remote Desktop connections with Network Level Authentication and opens the Remote Desktop firewall rules. Not available on Windows Home.",
     script: String.raw`$ErrorActionPreference = 'Stop'
 $os = (Get-CimInstance Win32_OperatingSystem).Caption
-if ($os -match 'Home') { Write-Error -ErrorAction Continue -Message ($os + " can't accept Remote Desktop connections. Use Quick Assist (built into Windows) instead."); exit 2 }
+if ($os -match 'Home') { Write-Error -ErrorAction Continue -Message ($os + " can't accept Remote Desktop connections. Use Remote control (RustDesk) in SentinelOS instead."); exit 2 }
 $ts = 'HKLM:\System\CurrentControlSet\Control\Terminal Server'
 Set-ItemProperty -Path $ts -Name fDenyTSConnections -Value 0
 Set-ItemProperty -Path ($ts + '\WinStations\RDP-Tcp') -Name UserAuthentication -Value 1

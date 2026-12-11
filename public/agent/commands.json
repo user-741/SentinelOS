@@ -192,7 +192,7 @@
       "platforms": [
         "windows"
       ],
-      "script": "8bb895fab834ba92acf7ba2f6c4c2af00e7c2b331bba00a2b54264c5c6ecf348",
+      "script": "b1ca1bad370c87badae579d40a58c86ac052e1592f010457a68a2b4493d189f2",
       "parameters": []
     },
     {
@@ -451,6 +451,14 @@
       "parameters": []
     },
     {
+      "key": "remove-remote-control",
+      "platforms": [
+        "windows"
+      ],
+      "script": "f669c46e7a77fa4b9061dc776a78dfd81a2baddd23e6f4ead5adc7faefc073d3",
+      "parameters": []
+    },
+    {
       "key": "repair-agent",
       "platforms": [
         "windows"
@@ -517,6 +525,14 @@
           "description": "What to block"
         }
       ]
+    },
+    {
+      "key": "setup-remote-control",
+      "platforms": [
+        "windows"
+      ],
+      "script": "bd5cfc1f882d3c468ec0491938130ddfa592e3313cd894a6c6a74f56aac9d81f",
+      "parameters": []
     },
     {
       "key": "summarise-event-errors",

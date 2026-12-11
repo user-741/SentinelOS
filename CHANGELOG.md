@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.4 (December 2026)
+
+Added
+- Remote control for every Windows edition, including Home, from anywhere: Set up remote control installs RustDesk (free and open source) on the PC, after checking the download's fingerprint and its publisher's signature, and sets a strong random password that SentinelOS keeps encrypted. The PC's Remote access window shows its ID and password to technicians and administrators, and every view is recorded. Remove remote control uninstalls it.
+- The Remote desktop button is now Remote access, with remote control and Windows Remote Desktop together.
+
+Fixed
+- Updating could stop with "Error opening file for writing" because the old version's database was still running. The installer now stops it cleanly first.
+
 ## 0.7.3 (December 2026)
 
 Security
@@ -7,9 +16,6 @@ Security
 - Two-step sign-in can be made compulsory for everyone (Settings > Console users). Until someone sets it up, nothing in the console loads for them, and their API tokens stop working. They can't turn it off while it's compulsory.
 - The browser tab title on a device page no longer looks up the device before checking who is signed in.
 - Code signing policy for the SignPath Foundation application.
-
-Fixed
-- Updating could stop with "Error opening file for writing" because the old version's database was still running. The installer now stops it cleanly first.
 
 ## 0.7.2 (December 2026)
 

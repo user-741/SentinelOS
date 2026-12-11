@@ -27,6 +27,7 @@ const ACTION: Record<string, string> = {
   "settings.agentprotection.off": "Turned agent protection off",
   "settings.twostep.required": "Made two-step sign-in compulsory",
   "settings.twostep.optional": "Made two-step sign-in optional",
+  "remote.control": "Opened remote control (RustDesk)",
   "enrollment.token.create": "Made an install code",
   "enrollment.token.revoke": "Cancelled an install code",
   "ticket.create": "Opened a ticket",

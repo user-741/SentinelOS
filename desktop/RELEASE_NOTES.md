@@ -2,6 +2,10 @@ SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and r
 
 [Code signing policy](https://github.com/user-741/SentinelOS/blob/main/CODE_SIGNING.md)
 
+**What's new in 0.7.4**
+- **Remote control on every PC:** see and control any Windows PC from anywhere, Home included, with RustDesk (free and open source). SentinelOS installs it and keeps a strong password for each PC, encrypted.
+- Updating no longer stops with "Error opening file for writing".
+
 **What's new in 0.7.3**
 - **Signed agent code:** agents only run updates and scripts signed with the SentinelOS release key, which never sits on a console. Even someone who takes over a console can't make them run anything else.
 - **Two-step sign-in for everyone:** administrators can make it compulsory (Settings > Console users).

@@ -201,7 +201,7 @@ async function main() {
   check("deployment history lists it", (await consoleReq("GET", "/software/deployments")).text.includes("E2E 7-Zip") && msiDep.status === 201);
 
   /* ---------- Remote Desktop ---------- */
-  check("Remote Desktop is refused on Windows Home", /Quick Assist/.test((await consoleReq("POST", `/api/devices/${devHome.id}/remote`, { reason: "Testing" })).json?.error ?? ""));
+  check("Remote Desktop is refused on Windows Home", /remote control/.test((await consoleReq("POST", `/api/devices/${devHome.id}/remote`, { reason: "Testing" })).json?.error ?? ""));
   check("Remote Desktop is refused while it's off", (await consoleReq("POST", `/api/devices/${dev.id}/remote`, { reason: "Testing" })).status === 409);
   check("turning it on needs confirmation", (await consoleReq("POST", `/api/devices/${dev.id}/commands`, { templateKey: "enable-remote-desktop", parameters: {} })).status === 428);
   check("turn Remote Desktop on", (await consoleReq("POST", `/api/devices/${dev.id}/commands`, { templateKey: "enable-remote-desktop", parameters: {}, confirm: true })).status === 201);
