@@ -12,6 +12,9 @@ const RESULT_GRACE_MS = 15 * 60_000;
 
 export const isBackground = (timeoutSec: number) => timeoutSec >= BACKGROUND_SECONDS;
 
+/** Commands SentinelOS starts itself (they need a one-time pass), never offered to run by hand. */
+export const INTERNAL_TEMPLATES = ["remote-control-session"];
+
 type QueueOptions = {
   templateKey: string;
   parameters?: Record<string, unknown>;
@@ -27,7 +30,7 @@ type QueueOptions = {
  */
 export async function queueOnDevices(o: QueueOptions) {
   const template = await prisma.commandTemplate.findUnique({ where: { key: o.templateKey } });
-  if (!template || !template.isEnabled) throw new HttpError(422, "That command is not on the approved list");
+  if (!template || !template.isEnabled || INTERNAL_TEMPLATES.includes(template.key)) throw new HttpError(422, "That command is not on the approved list");
   const checked = validateParams(template.parameters as ParamSpec[], o.parameters ?? {});
   if (!checked.ok) throw new HttpError(422, checked.error);
   const devices = await prisma.device.findMany({
@@ -96,13 +99,6 @@ export async function onJobFinished(job: { id: string; deviceId: string; request
     await finishWorkflowRuns();
     return;
   }
-  if (key === "setup-remote-control") {
-    const { parseRemoteControl } = await import("@/lib/remote-control");
-    const { encryptSecret } = await import("@/lib/auth/totp");
-    const r = parseRemoteControl(job.stdout);
-    if (r) await prisma.device.update({ where: { id: job.deviceId }, data: { rustdeskId: r.id, rustdeskPassword: encryptSecret(r.password), rustdeskVersion: r.version } });
-  }
-  if (key === "remove-remote-control") await prisma.device.update({ where: { id: job.deviceId }, data: { rustdeskId: null, rustdeskPassword: null, rustdeskVersion: null } });
   if (key === "scan-windows-updates") {
     const { parseUpdateScan, storeUpdateScan } = await import("@/lib/updates");
     const scan = parseUpdateScan(job.stdout);

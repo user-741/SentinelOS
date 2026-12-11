@@ -19,7 +19,7 @@ export const GATEWAY_PORT = 47320;
 const ALLOWED = [/^\/api\/agent\/(enroll|enroll-check|checkin|goodbye|jobs|shell-jobs)$/, /^\/api\/agent\/jobs\/[a-z0-9]{20,40}$/, /^\/agent\/(agent|install|uninstall)\.(ps1|sh)(\.sig)?$/, /^\/agent\/(commands\.json|release-key\.pem)(\.sig)?$/];
 const MAX_BODY = 4 * 1024 * 1024;
 
-export type GatewayInfo = { urls: string[]; fingerprint: string; pubkey: string; stop: () => Promise<void> };
+export type GatewayInfo = { urls: string[]; fingerprint: string; pubkey: string; server: https.Server; stop: () => Promise<void> };
 
 async function loadOrCreateCert(dir: string, encrypt: (s: string) => Buffer, decrypt: (b: Buffer) => string) {
   fs.mkdirSync(dir, { recursive: true });
@@ -130,5 +130,5 @@ export async function startGateway(opts: {
   });
   const urls = reachableUrls();
   opts.log(`Agent gateway listening on port ${GATEWAY_PORT} (${urls.join(", ")})`);
-  return { urls, fingerprint, pubkey, stop: () => new Promise((r) => server.close(() => r())) };
+  return { urls, fingerprint, pubkey, server, stop: () => new Promise((r) => server.close(() => r())) };
 }

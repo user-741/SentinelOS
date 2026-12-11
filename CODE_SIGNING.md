@@ -18,7 +18,7 @@ SentinelOS has one maintainer. Changes from anyone else are reviewed by the main
 
 ## Privacy
 
-SentinelOS will not transfer any information to other networked systems unless specifically requested by the user. It runs on your own computer, and your devices report only to your own console. The only outside requests are an optional check for new versions on GitHub, which sends nothing about your computers and can be turned off in Settings, and, only when someone sets up remote control on a PC, RustDesk's own download and its connection servers.
+SentinelOS will not transfer any information to other networked systems unless specifically requested by the user. It runs on your own computer, and your devices report only to your own console. The only outside request is an optional check for new versions on GitHub, which sends nothing about your computers and can be turned off in Settings. Remote control goes directly between the PC and your own SentinelOS computer.
 
 ## What SentinelOS does to a computer
 

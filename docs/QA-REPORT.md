@@ -1,3 +1,18 @@
+# QA report: SentinelOS 0.7.4
+
+Date: 11 December 2026. Adds built-in remote control.
+
+| Test | Result |
+|---|---|
+| Unit tests, including the session passes and compiling the PC-side helper as C# 5 (the version Windows PowerShell 5.1 uses) | **236 passed**, 6 skipped |
+| Remote control end to end through the real relay (25 checks): reason required, one session per PC, not runnable by hand, viewer refused from other websites and with forged or reused passes, PC pass refused on the viewer side, screen delivered byte for byte, mouse and keyboard delivered, binary and oversized input dropped, ending it disconnects both sides, passes single-use | **25 / 25 passed** |
+| All 12 end-to-end suites | **435 checks passed**, no failures |
+| Accessibility scan of 16 console screens | **0 issues** |
+
+The PC side (screen capture, mouse and keyboard, the banner) is C# compiled on the PC and has not yet run on a real Windows PC. It will be checked on the Windows 11 Home test laptop.
+
+---
+
 # QA report: SentinelOS 0.7.3
 
 Date: 11 December 2026. Adds signed agent code and compulsory two-step sign-in.

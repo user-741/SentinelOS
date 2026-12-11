@@ -3,7 +3,7 @@ SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and r
 [Code signing policy](https://github.com/user-741/SentinelOS/blob/main/CODE_SIGNING.md)
 
 **What's new in 0.7.4**
-- **Remote control on every PC:** see and control any Windows PC from anywhere, Home included, with RustDesk (free and open source). SentinelOS installs it and keeps a strong password for each PC, encrypted.
+- **Built-in remote control:** see and control any Windows PC's screen inside SentinelOS, Home included, with nothing to install. The person at the PC always sees who is viewing and can stop sharing.
 - Updating no longer stops with "Error opening file for writing".
 
 **What's new in 0.7.3**

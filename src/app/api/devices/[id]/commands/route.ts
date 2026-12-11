@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { INTERNAL_TEMPLATES } from "@/lib/jobs";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { assertSameOrigin, handler, HttpError, parseJson } from "@/lib/api";
@@ -17,7 +18,7 @@ export const GET = handler(async (_req: Request, ctx: Ctx) => {
   const dev = await prisma.device.findUnique({ where: { id: deviceId }, select: { platform: true, osName: true } });
   const platform = dev?.platform ?? "windows";
   // Windows Home can't accept Remote Desktop, so don't offer to turn it on or off there.
-  const hidden = /\bHome\b/i.test(dev?.osName ?? "") ? ["enable-remote-desktop", "disable-remote-desktop"] : [];
+  const hidden = [...INTERNAL_TEMPLATES, ...(/\bHome\b/i.test(dev?.osName ?? "") ? ["enable-remote-desktop", "disable-remote-desktop"] : [])];
   const [templates, history] = await Promise.all([
     prisma.commandTemplate.findMany({ where: { isEnabled: true, platforms: { has: platform }, key: { notIn: hidden } }, orderBy: [{ risk: "asc" }, { name: "asc" }], select: { key: true, name: true, description: true, parameters: true, risk: true, requiresConfirmation: true } }),
     prisma.commandExecution.findMany({
@@ -45,7 +46,7 @@ export const POST = handler(async (req: Request, ctx: Ctx) => {
   ]);
   if (!device) throw new HttpError(404, "Device not found");
   if (!device.credential || device.credential.revokedAt) throw new HttpError(409, "This device has no active agent");
-  if (!template || !template.isEnabled) throw new HttpError(422, "That command is not on the approved list");
+  if (!template || !template.isEnabled || INTERNAL_TEMPLATES.includes(template.key)) throw new HttpError(422, "That command is not on the approved list");
   if (!(template.platforms?.length ? template.platforms : ["windows"]).includes(device.platform)) throw new HttpError(422, `"${template.name}" doesn't run on ${device.platform === "macos" ? "a Mac" : device.platform === "linux" ? "Linux" : "Windows"}`);
   if (template.risk === "DESTRUCTIVE" && !can(user.role, "commands:destructive")) throw new HttpError(403, "Only administrators can run this command");
   if (template.requiresConfirmation && input.confirm !== true) throw new HttpError(428, "This command needs confirmation");

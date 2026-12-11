@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { INTERNAL_TEMPLATES } from "@/lib/jobs";
 import { redirect } from "next/navigation";
 import { Workflow } from "lucide-react";
 import { prisma } from "@/lib/db";
@@ -23,7 +24,7 @@ export default async function AutomationPage() {
       orderBy: { createdAt: "asc" },
       include: { createdBy: { select: { name: true } }, runs: { orderBy: { startedAt: "desc" }, take: 1, select: { status: true, startedAt: true, deviceCount: true, note: true } }, _count: { select: { runs: true } } },
     }),
-    prisma.commandTemplate.findMany({ where: { isEnabled: true }, orderBy: [{ risk: "asc" }, { name: "asc" }], select: { key: true, name: true, description: true, parameters: true, risk: true } }),
+    prisma.commandTemplate.findMany({ where: { isEnabled: true, key: { notIn: INTERNAL_TEMPLATES } }, orderBy: [{ risk: "asc" }, { name: "asc" }], select: { key: true, name: true, description: true, parameters: true, risk: true } }),
     prisma.deviceGroup.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.device.findMany({ where: { credential: { revokedAt: null } }, orderBy: { hostname: "asc" }, select: { id: true, hostname: true } }),
   ]);

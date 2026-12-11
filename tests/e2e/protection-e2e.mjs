@@ -91,25 +91,6 @@ async function main() {
   const lci = await agent("POST", "/api/agent/checkin", { agentVersion: "0.6.0", facts: { ...facts(), hostname: host + "-LX", osName: "Ubuntu 24.04", platform: "linux" }, metrics }, lx.json?.credential);
   check("Linux agents aren't asked to lock", lci.status === 200 && lci.json?.protection === undefined);
 
-  // Remote control with RustDesk: the PC runs the setup command and reports its ID and password.
-  const sc = await req("POST", `/api/devices/${dev.id}/commands`, { templateKey: "setup-remote-control", parameters: {}, confirm: true });
-  check("remote control can be set up on a Windows Home PC", sc.status === 201 || sc.status === 200, `HTTP ${sc.status} ${sc.text.slice(0, 120)}`);
-  const handed = (await agent("POST", "/api/agent/jobs", {}, cred)).json?.jobs ?? [];
-  const sjob = handed.find((j) => j.script?.includes("rustdesk-1.5.0-x86_64.exe"));
-  check("the PC gets the signed RustDesk setup script", !!sjob && sjob.script.includes("8555777215510D83D2D61C9DC984E4FCC838BD7E79F9D18A42585431F5E8BB47") && sjob.script.includes("O=PURSLANE"));
-  const pw = "AbCdEfGhJkMnPqRsTuVw";
-  await agent("POST", `/api/agent/jobs/${sjob?.id}`, { status: "SUCCEEDED", exitCode: 0, stdout: `Remote control is ready. RustDesk ID: 123456789\nSENTINELOS_REMOTE_CONTROL {"id":"123456789","version":"1.5.0","password":"${pw}"}\n` }, cred);
-  const history = (await req("GET", `/api/commands/${sjob?.id}`)).text;
-  check("the password isn't kept in the command output", history.includes("RustDesk ID: 123456789") && !history.includes(pw));
-  const rc = await req("GET", `/api/devices/${dev.id}/remote-control`);
-  check("a technician can see the ID and password to connect", rc.json?.id === "123456789" && rc.json?.password === pw);
-  check("viewing it is in the audit log", (await req("GET", "/audit")).text.includes("Opened remote control (RustDesk)"));
-  check("the device page offers remote control", (await req("GET", `/devices/${dev.id}`)).text.includes("Remote access"));
-  await req("POST", `/api/devices/${dev.id}/commands`, { templateKey: "remove-remote-control", parameters: {}, confirm: true });
-  const rjob = ((await agent("POST", "/api/agent/jobs", {}, cred)).json?.jobs ?? [])[0];
-  await agent("POST", `/api/agent/jobs/${rjob?.id}`, { status: "SUCCEEDED", exitCode: 0, stdout: "Remote control removed.\nSENTINELOS_REMOTE_CONTROL_REMOVED\n" }, cred);
-  check("removing it forgets the ID and password", (await req("GET", `/api/devices/${dev.id}/remote-control`)).status === 404);
-
   // Removed on the PC with the code.
   const bye = await agent("POST", "/api/agent/goodbye", { by: "CAMERON\\latif" }, cred);
   check("the agent says goodbye before removing itself", bye.status === 200, bye.text.slice(0, 100));

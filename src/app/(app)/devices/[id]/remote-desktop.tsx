@@ -10,9 +10,9 @@ import { Button, Input, Label } from "@/components/ui/primitives";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { apiRequest } from "@/lib/client-api";
 import type { RdpState } from "@/lib/rdp";
-import { RemoteControlSection, type RustdeskInfo } from "./remote-control";
+import { RemoteControlSection } from "./remote-control";
 
-export function RemoteDesktopButton({ deviceId, hostname, state, canEnable, rustdesk }: { deviceId: string; hostname: string; state: RdpState; canEnable: boolean; rustdesk: RustdeskInfo | null }) {
+export function RemoteDesktopButton({ deviceId, hostname, state, canEnable, remoteControl }: { deviceId: string; hostname: string; state: RdpState; canEnable: boolean; remoteControl: boolean }) {
   const { refresh } = useRefresh();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,7 +61,7 @@ export function RemoteDesktopButton({ deviceId, hostname, state, canEnable, rust
       </DialogTrigger>
       <DialogContent title={`Remote access to ${hostname}`} description="Remote control works anywhere. Remote Desktop needs Windows Pro and your network or a VPN.">
         <div className="space-y-4 text-sm">
-          {rustdesk && <RemoteControlSection deviceId={deviceId} info={rustdesk} canSetUp={canEnable} />}
+          {remoteControl && <RemoteControlSection deviceId={deviceId} />}
           <h3 className="border-t pt-3 font-semibold">Remote Desktop</h3>
           {!state.available ? (
             <p>{state.reason}</p>

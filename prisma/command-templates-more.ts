@@ -7,6 +7,7 @@
  * Scripts avoid PowerShell backticks and "${" so they can live in JavaScript template strings.
  */
 import type { TemplateSeed } from "./command-templates";
+import { REMOTE_HELPER_CS } from "./remote-helper";
 
 const WU_SEARCH = "IsInstalled=0 and IsHidden=0 and Type='Software'";
 
@@ -248,72 +249,78 @@ exit 0`,
     requiresConfirmation: true,
   },
 
-  /* ---------- Remote control (RustDesk) ---------- */
+  /* ---------- Remote control (built in) ---------- */
   {
-    key: "setup-remote-control",
-    name: "Set up remote control",
-    description: "Installs RustDesk 1.5.0 (free and open source) so you can see and control this PC from anywhere, on every Windows edition including Home. The download is checked against its known fingerprint and its publisher's signature. Sets a new random password, which SentinelOS keeps encrypted. Running it again changes the password.",
-    script: String.raw`$ErrorActionPreference = 'Stop'
-# RustDesk 1.5.0 from RustDesk's own GitHub releases. Only this exact file is installed: its SHA-256
-# must match, and it must carry a valid signature from its publisher (PURSLANE).
-$url = 'https://github.com/rustdesk/rustdesk/releases/download/1.5.0/rustdesk-1.5.0-x86_64.exe'
-$sha = '8555777215510D83D2D61C9DC984E4FCC838BD7E79F9D18A42585431F5E8BB47'
-$exe = Join-Path $env:ProgramFiles 'RustDesk\rustdesk.exe'
-if (-not (Test-Path $exe)) {
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  $setup = Join-Path $env:TEMP 'sentinelos-rustdesk-setup.exe'
-  (New-Object Net.WebClient).DownloadFile($url, $setup)
-  if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $sha) { Remove-Item $setup -Force; Write-Error -ErrorAction Continue -Message 'The RustDesk download did not match the expected file, so it was not installed.'; exit 3 }
-  $sig = Get-AuthenticodeSignature $setup
-  if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=PURSLANE') { Remove-Item $setup -Force; Write-Error -ErrorAction Continue -Message 'The RustDesk download is not signed by its publisher, so it was not installed.'; exit 3 }
-  Start-Process -FilePath $setup -ArgumentList '--silent-install' -Wait
-  Remove-Item $setup -Force -ErrorAction SilentlyContinue
-}
-for ($i = 0; $i -lt 40; $i++) {
-  $svc = Get-Service -Name RustDesk -ErrorAction SilentlyContinue
-  if ((Test-Path $exe) -and $svc -and $svc.Status -eq 'Running') { break }
-  if ($svc) { Start-Service -Name RustDesk -ErrorAction SilentlyContinue }
+    key: "remote-control-session",
+    name: "Remote control session",
+    description: "Shares the signed-in user's screen with a technician in SentinelOS and lets them use the mouse and keyboard. The user always sees a banner saying who is viewing, with a Stop sharing button. Started from Remote access, not run by hand. Nothing is installed.",
+    script: String.raw`param([Parameter(Mandatory = $true)][string]$Token, [string]$Technician = 'your IT team')
+$ErrorActionPreference = 'Stop'
+# The screen belongs to whoever is signed in at the PC. Without someone signed in there is nothing to share.
+$user = (Get-CimInstance Win32_ComputerSystem).UserName
+if (-not $user) { Write-Error -ErrorAction Continue -Message "Nobody is signed in on this PC, so there's no screen to share. Ask the user to sign in, then try again."; exit 6 }
+$agentDir = Join-Path $env:ProgramData 'SentinelOS\Agent'
+$cfg = Get-Content (Join-Path $agentDir 'config.json') -Raw | ConvertFrom-Json
+$server = ''
+try { $server = [string](Get-Content (Join-Path $agentDir 'state.json') -Raw | ConvertFrom-Json).server } catch { }
+if (-not $server) { $server = [string]@($cfg.servers)[0] }
+$url = ($server.TrimEnd('/') -replace '^https://', 'wss://') + '/remote/agent'
+# A folder only this user (and SYSTEM and administrators) can open, removed when the session ends.
+$base = Join-Path $env:ProgramData 'SentinelOS-Remote'
+$dir = Join-Path $base ([guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $dir -Force | Out-Null
+& icacls.exe $base /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /C /Q | Out-Null
+& icacls.exe $dir /grant ($user + ':(OI)(CI)M') /C /Q | Out-Null
+# Names travel with underscores for spaces (parameters never contain spaces).
+@{ url = $url; token = $Token; pin = [string]$cfg.fingerprint; technician = ($Technician -replace '_', ' '); max = 60 } | ConvertTo-Json -Compress | Set-Content -Path (Join-Path $dir 'session.json') -Encoding UTF8
+$code = @'
+${REMOTE_HELPER_CS}
+'@
+Set-Content -Path (Join-Path $dir 'helper.cs') -Value $code -Encoding UTF8
+$helper = @'
+$ErrorActionPreference = 'Stop'
+$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$s = Get-Content (Join-Path $dir 'session.json') -Raw | ConvertFrom-Json
+Remove-Item (Join-Path $dir 'session.json') -Force
+try {
+  Add-Type -TypeDefinition (Get-Content (Join-Path $dir 'helper.cs') -Raw) -ReferencedAssemblies System.Windows.Forms, System.Drawing
+  $r = [SentinelRemote]::Run([string]$s.url, [string]$s.token, [string]$s.pin, [string]$s.technician, [int]$s.max)
+} catch { $r = 'Error: ' + $_.Exception.Message }
+Set-Content -Path (Join-Path $dir 'result.txt') -Value $r -Encoding UTF8
+'@
+Set-Content -Path (Join-Path $dir 'helper.ps1') -Value $helper -Encoding UTF8
+# Run the helper as that user, on their desktop, for at most an hour.
+$name = 'SentinelOS Remote Session'
+$file = Join-Path $dir 'helper.ps1'
+$action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $file + '"')
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 65)
+Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+try {
+  Start-ScheduledTask -TaskName $name
+  $deadline = (Get-Date).AddMinutes(64)
   Start-Sleep -Seconds 3
+  while ((Get-Date) -lt $deadline) {
+    if ((Get-ScheduledTask -TaskName $name).State -ne 'Running') { break }
+    Start-Sleep -Seconds 2
+  }
+} finally {
+  Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
 }
-if (-not (Test-Path $exe)) { Write-Error -ErrorAction Continue -Message 'RustDesk did not install.'; exit 4 }
-# A new random password for unattended access (20 characters, nothing easily confused).
-$chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
-$bytes = New-Object byte[] 20
-[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-$pw = -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
-& $exe --password $pw | Out-Null
-$id = ''
-for ($i = 0; $i -lt 20 -and $id -notmatch '^\d{6,12}$'; $i++) {
-  Start-Sleep -Seconds 3
-  $id = ((& $exe --get-id | Out-String) -replace '\s', '')
-}
-if ($id -notmatch '^\d{6,12}$') { Write-Error -ErrorAction Continue -Message 'RustDesk is installed but did not report its ID yet. Run this again in a minute.'; exit 5 }
-$version = (Get-Item $exe).VersionInfo.ProductVersion
-"Remote control is ready. RustDesk ID: $id"
-'SENTINELOS_REMOTE_CONTROL ' + (@{ id = $id; password = $pw; version = [string]$version } | ConvertTo-Json -Compress)
+$result = ''
+try { $result = ([string](Get-Content (Join-Path $dir 'result.txt') -Raw)).Trim() } catch { }
+Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+if (-not $result) { $result = "Error: the screen-sharing helper didn't report back." }
+$result
+if ($result -like 'Error:*') { exit 1 }
 exit 0`,
-    parameters: [],
+    parameters: [
+      { name: "Token", type: "string", pattern: "^[A-Za-z0-9_.-]{40,600}$", required: true, description: "One-time pass for this session" },
+      { name: "Technician", type: "string", pattern: "^[A-Za-z0-9_.-]{1,60}$", required: false, description: "Who is viewing, shown to the user (underscores for spaces)" },
+    ],
     risk: "DISRUPTIVE",
-    timeoutSec: 600,
-    requiresConfirmation: true,
-  },
-  {
-    key: "remove-remote-control",
-    name: "Remove remote control",
-    description: "Uninstalls RustDesk from this PC, so it can no longer be controlled remotely with it.",
-    script: String.raw`$ErrorActionPreference = 'Stop'
-$exe = Join-Path $env:ProgramFiles 'RustDesk\rustdesk.exe'
-if (Test-Path $exe) {
-  & $exe --uninstall | Out-Null
-  for ($i = 0; $i -lt 20 -and (Get-Service -Name RustDesk -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 3 }
-}
-if (Get-Service -Name RustDesk -ErrorAction SilentlyContinue) { Write-Error -ErrorAction Continue -Message 'RustDesk is still installed. Remove it from Settings, Apps on the PC.'; exit 4 }
-'Remote control removed.'
-'SENTINELOS_REMOTE_CONTROL_REMOVED'
-exit 0`,
-    parameters: [],
-    risk: "DISRUPTIVE",
-    timeoutSec: 180,
+    timeoutSec: 3900,
+    // Confirmed in its own dialog, which also asks for the reason.
     requiresConfirmation: true,
   },
   /* ---------- Remote Desktop ---------- */
@@ -323,7 +330,7 @@ exit 0`,
     description: "Allows Remote Desktop connections with Network Level Authentication and opens the Remote Desktop firewall rules. Not available on Windows Home.",
     script: String.raw`$ErrorActionPreference = 'Stop'
 $os = (Get-CimInstance Win32_OperatingSystem).Caption
-if ($os -match 'Home') { Write-Error -ErrorAction Continue -Message ($os + " can't accept Remote Desktop connections. Use Remote control (RustDesk) in SentinelOS instead."); exit 2 }
+if ($os -match 'Home') { Write-Error -ErrorAction Continue -Message ($os + " can't accept Remote Desktop connections. Use Remote control in SentinelOS instead."); exit 2 }
 $ts = 'HKLM:\System\CurrentControlSet\Control\Terminal Server'
 Set-ItemProperty -Path $ts -Name fDenyTSConnections -Value 0
 Set-ItemProperty -Path ($ts + '\WinStations\RDP-Tcp') -Name UserAuthentication -Value 1

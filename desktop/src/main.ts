@@ -21,6 +21,7 @@ import { seedBase } from "../../prisma/seed-core.ts";
 import { freePort, prepareDatabase, startPostgres, type PgHandle } from "./postgres.ts";
 import { startGateway, type GatewayInfo } from "./gateway.ts";
 import { startPortal, type PortalInfo } from "./portal.ts";
+import { startRemoteRelay } from "./remote-relay.ts";
 import { backup, restore } from "./backup.ts";
 
 const APP_NAME = "SentinelOS";
@@ -54,6 +55,9 @@ let prisma: PrismaClient | null = null;
 let serverUrl = "";
 let gateway: GatewayInfo | null = null;
 let portal: PortalInfo | null = null;
+let relay: Awaited<ReturnType<typeof startRemoteRelay>> | null = null;
+/** Signs remote-control passes; new at every start, shared only with this app's own server. */
+const remoteSecret = randomBytes(32).toString("hex");
 let tray: Tray | null = null;
 let trayHintShown = false;
 let quitting = false;
@@ -186,6 +190,13 @@ async function boot() {
     log(`Agent gateway unavailable: ${String(e)}`);
     dialog.showMessageBox({ type: "warning", title: "Computers can't connect", message: "SentinelOS started, but other computers can't connect to it.", detail: String(e instanceof Error ? e.message : e) });
   }
+  if (gateway) {
+    try {
+      relay = await startRemoteRelay({ gateway: gateway.server, secret: remoteSecret, consoleOrigin: () => `http://127.0.0.1:${port}`, log });
+    } catch (e) {
+      log(`Remote control unavailable: ${String(e)}`);
+    }
+  }
   try {
     portal = await startPortal({ dataDir, consolePort: port, encrypt, decrypt, log });
   } catch (e) {
@@ -209,6 +220,8 @@ async function boot() {
       SENTINEL_PORTAL_URL: portal?.url ?? "",
       SENTINEL_PORTAL_CERT: portal ? Buffer.from(portal.certPem).toString("base64") : "",
       SENTINEL_DATA_KEY: dataKey(),
+      SENTINEL_REMOTE_SECRET: relay ? remoteSecret : "",
+      SENTINEL_REMOTE_VIEWER_PORT: relay ? String(relay.viewerPort) : "",
       COOKIE_SECURE: "false",
       SESSION_TTL_HOURS: "12",
       SESSION_IDLE_MINUTES: "240",
@@ -479,6 +492,7 @@ async function shutdown() {
   } catch {
     /* already gone */
   }
+  relay?.stop();
   await gateway?.stop().catch(() => {});
   await portal?.stop().catch(() => {});
   await prisma?.$disconnect().catch(() => {});

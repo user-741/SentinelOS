@@ -3,7 +3,7 @@
 ## 0.7.4 (December 2026)
 
 Added
-- Remote control for every Windows edition, including Home, from anywhere: Set up remote control installs RustDesk (free and open source) on the PC, after checking the download's fingerprint and its publisher's signature, and sets a strong random password that SentinelOS keeps encrypted. The PC's Remote access window shows its ID and password to technicians and administrators, and every view is recorded. Remove remote control uninstalls it.
+- Built-in remote control for every Windows edition, including Home: see and control the screen of whoever is signed in, right inside SentinelOS, with nothing installed on either computer. The person at the PC always sees a banner with the technician's name and a Stop sharing button. Sessions need a reason, are recorded in the audit log, use one-time passes, and end after an hour. The PC connects over the pinned agent gateway; the viewer only works from the console window.
 - The Remote desktop button is now Remote access, with remote control and Windows Remote Desktop together.
 
 Fixed

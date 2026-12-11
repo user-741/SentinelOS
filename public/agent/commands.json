@@ -192,7 +192,7 @@
       "platforms": [
         "windows"
       ],
-      "script": "b1ca1bad370c87badae579d40a58c86ac052e1592f010457a68a2b4493d189f2",
+      "script": "9417cfe3e544317f5adac015bc2fa5f222f7346d5b005cfd991be4260742b04b",
       "parameters": []
     },
     {
@@ -451,12 +451,27 @@
       "parameters": []
     },
     {
-      "key": "remove-remote-control",
+      "key": "remote-control-session",
       "platforms": [
         "windows"
       ],
-      "script": "f669c46e7a77fa4b9061dc776a78dfd81a2baddd23e6f4ead5adc7faefc073d3",
-      "parameters": []
+      "script": "9f39e8f4546d774a8b518c9a4bf858ec2f4341359d8b3e92282da9df8702b981",
+      "parameters": [
+        {
+          "name": "Token",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{40,600}$",
+          "required": true,
+          "description": "One-time pass for this session"
+        },
+        {
+          "name": "Technician",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,60}$",
+          "required": false,
+          "description": "Who is viewing, shown to the user (underscores for spaces)"
+        }
+      ]
     },
     {
       "key": "repair-agent",
@@ -525,14 +540,6 @@
           "description": "What to block"
         }
       ]
-    },
-    {
-      "key": "setup-remote-control",
-      "platforms": [
-        "windows"
-      ],
-      "script": "bd5cfc1f882d3c468ec0491938130ddfa592e3313cd894a6c6a74f56aac9d81f",
-      "parameters": []
     },
     {
       "key": "summarise-event-errors",

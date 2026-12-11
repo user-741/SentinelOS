@@ -133,7 +133,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
               hostname={device.hostname}
               state={rdpState(device, localNetworks())}
               canEnable={can(user.role, "commands:execute")}
-              rustdesk={device.platform === "windows" ? { id: device.rustdeskId, version: device.rustdeskVersion, pending: !device.rustdeskId && (await prisma.commandExecution.count({ where: { deviceId: id, template: { key: "setup-remote-control" }, status: { in: ["QUEUED", "RUNNING"] } } })) > 0 } : null}
+              remoteControl={device.platform === "windows"}
             />
           )}
           {can(user.role, "commands:execute") && (

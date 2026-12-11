@@ -200,10 +200,6 @@ model Device {
   /// and its PBKDF2 hash, which the agent keeps to check the code without the console.
   removalCode      String?
   removalHash      String?
-  /// Remote control with RustDesk: its ID, version, and the unattended-access password (encrypted).
-  rustdeskId       String?
-  rustdeskPassword String?
-  rustdeskVersion  String?
 
   @@index([status])
   @@index([lastSeenAt])

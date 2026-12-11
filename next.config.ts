@@ -12,7 +12,8 @@ const securityHeaders = [
       "script-src 'self' 'unsafe-inline'" + (process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""),
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
-      "connect-src 'self'",
+      // ws://127.0.0.1 is the desktop app's own remote-control relay (it only listens on this computer).
+      "connect-src 'self' ws://127.0.0.1:*",
       "worker-src 'self'",
       "manifest-src 'self'",
       "frame-ancestors 'none'",

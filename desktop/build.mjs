@@ -71,7 +71,7 @@ await build({
   platform: "node",
   format: "esm",
   target: "node22",
-  external: ["electron", "pg-native"],
+  external: ["electron", "pg-native", "bufferutil", "utf-8-validate"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   legalComments: "linked",
   logLevel: "warning",

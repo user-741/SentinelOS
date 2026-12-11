@@ -28,6 +28,7 @@ as `LICENSES.chromium.html` next to the program.
 | class-variance-authority, clsx, tailwind-merge | Apache-2.0 / MIT / MIT | Styling utilities |
 | IBM Plex Sans, IBM Plex Mono (via @fontsource) | SIL Open Font License 1.1 | Typefaces. Copyright 2017 and 2019 IBM Corp. The full licence ships as OFL-IBM-Plex.txt in the app's resources folder |
 | ImapFlow, mailparser | MIT | Reading the helpdesk mailbox |
+| ws | MIT | Remote-control relay in the desktop app |
 
 PostgreSQL License: Portions Copyright (c) 1996-2025, The PostgreSQL Global Development
 Group; Portions Copyright (c) 1994, The Regents of the University of California.
@@ -43,7 +44,3 @@ LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICUL
 PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS ON AN "AS IS" BASIS, AND THE UNIVERSITY OF
 CALIFORNIA HAS NO OBLIGATIONS TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR
 MODIFICATIONS.
-
-## Downloaded on request: RustDesk
-
-When someone runs **Set up remote control**, the agent downloads RustDesk 1.5.0 from RustDesk's own GitHub releases onto that PC and installs it. SentinelOS doesn't include or change RustDesk. RustDesk is free software under the GNU Affero General Public License v3 (https://github.com/rustdesk/rustdesk), by PURSLANE.
