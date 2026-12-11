@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.3 (December 2026)
+
+Security
+- Agents only run code signed with the SentinelOS release key: their own updates, and command scripts in the signed list of approved scripts, whose parameter rules also come from that list. The key never sits on a console, so even someone who takes over a console or its database can't make agents run anything else. Refused code raises an alert. See docs/SIGNING.md. The Windows agent updates itself to 0.8.0 and the Mac and Linux agent to 0.7.0 to add this.
+- Two-step sign-in can be made compulsory for everyone (Settings > Console users). Until someone sets it up, nothing in the console loads for them, and their API tokens stop working. They can't turn it off while it's compulsory.
+- The browser tab title on a device page no longer looks up the device before checking who is signed in.
+- Code signing policy for the SignPath Foundation application.
+
 ## 0.7.2 (December 2026)
 
 Added

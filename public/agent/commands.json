@@ -1,0 +1,706 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "key": "ad-check-account",
+      "platforms": [
+        "windows"
+      ],
+      "script": "b9f7aa873cc83d9af328a3689a74dd6c2572c9792dd57072d00451fb31ced191",
+      "parameters": [
+        {
+          "name": "Username",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "required": true,
+          "description": "Sign-in name (sAMAccountName)"
+        }
+      ]
+    },
+    {
+      "key": "ad-disable-account",
+      "platforms": [
+        "windows"
+      ],
+      "script": "2e25a41c1f40d770af3263f633fcaa95dbce7360219c206f769499364eb5a709",
+      "parameters": [
+        {
+          "name": "Username",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "required": true,
+          "description": "Sign-in name (sAMAccountName)"
+        }
+      ]
+    },
+    {
+      "key": "ad-enable-account",
+      "platforms": [
+        "windows"
+      ],
+      "script": "5ca94d13fd532d139d9e4a7fb6fbbec29096b05f557648fbf1218eb81ca03075",
+      "parameters": [
+        {
+          "name": "Username",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "required": true,
+          "description": "Sign-in name (sAMAccountName)"
+        }
+      ]
+    },
+    {
+      "key": "ad-require-password-change",
+      "platforms": [
+        "windows"
+      ],
+      "script": "1d8b1a3a80d9f74befdd97c2134a92b49235ab9ff5f90c1c4ea1b5697af4571b",
+      "parameters": [
+        {
+          "name": "Username",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "required": true,
+          "description": "Sign-in name (sAMAccountName)"
+        }
+      ]
+    },
+    {
+      "key": "ad-unlock-account",
+      "platforms": [
+        "windows"
+      ],
+      "script": "f5411d0eab08fd7e62366bcd8a2272827108b63000309e08c189a6e50b35c96c",
+      "parameters": [
+        {
+          "name": "Username",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "required": true,
+          "description": "Sign-in name (sAMAccountName)"
+        }
+      ]
+    },
+    {
+      "key": "app-block-clear",
+      "platforms": [
+        "windows"
+      ],
+      "script": "91c8b014119798d1f3230ae87ba885b18b360b8745f842d9ed3377c555b04540",
+      "parameters": []
+    },
+    {
+      "key": "app-block-report",
+      "platforms": [
+        "windows"
+      ],
+      "script": "915b7d523b9c9fcd205bed12054163f2d45d125f56418bae4e303fbb6adfa07c",
+      "parameters": []
+    },
+    {
+      "key": "app-block-set",
+      "platforms": [
+        "windows"
+      ],
+      "script": "02626fe834eba7413b07ebe838cac8cf9e3fc8be89dfeb403777d0dd7ab1d410",
+      "parameters": [
+        {
+          "name": "Apps",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9 ._()-]{1,80}\\.exe(,[A-Za-z0-9 ._()-]{1,80}\\.exe){0,49}$",
+          "required": true,
+          "description": "Program file names, separated by commas (like anydesk.exe,teamviewer.exe)"
+        },
+        {
+          "name": "Mode",
+          "type": "enum",
+          "values": [
+            "audit",
+            "enforce"
+          ],
+          "required": true,
+          "description": "audit records only; enforce blocks"
+        }
+      ]
+    },
+    {
+      "key": "block-websites",
+      "platforms": [
+        "windows"
+      ],
+      "script": "7066768a447fac752ca35632278716bfe6daa1057e1469a23cc95812d33dc9ad",
+      "parameters": [
+        {
+          "name": "Sites",
+          "type": "string",
+          "pattern": "^(none|([a-z0-9-]{1,63}\\.)+[a-z]{2,24}(,([a-z0-9-]{1,63}\\.)+[a-z]{2,24}){0,99})$",
+          "required": true,
+          "description": "Websites, separated by commas (like example.com,games.example), or none to remove all"
+        }
+      ]
+    },
+    {
+      "key": "clean-disk",
+      "platforms": [
+        "windows"
+      ],
+      "script": "499d50e343f4f8a4ab984569270c88f4b44053d46756e834655981b4c9ebddf7",
+      "parameters": []
+    },
+    {
+      "key": "defender-full-scan",
+      "platforms": [
+        "windows"
+      ],
+      "script": "4d8dcb4deda370a74fce435310e04099859206153bcbc513fff6fdd2fb814e0c",
+      "parameters": []
+    },
+    {
+      "key": "defender-quick-scan",
+      "platforms": [
+        "windows"
+      ],
+      "script": "cef4327cdbb812d5ed43b8433fc549385e69c2fdbb61b9225309eff34803e7e1",
+      "parameters": []
+    },
+    {
+      "key": "defender-update",
+      "platforms": [
+        "windows"
+      ],
+      "script": "8080b96db7379357933e5ea3ba0946cf975280ddf75d41fa7dd645cb8549980d",
+      "parameters": []
+    },
+    {
+      "key": "diagnose-disk-space",
+      "platforms": [
+        "windows"
+      ],
+      "script": "ba221e7eb76a0d8f28bedf4542d5f82536d682a3da16006f6965a62373b725ef",
+      "parameters": []
+    },
+    {
+      "key": "disable-remote-desktop",
+      "platforms": [
+        "windows"
+      ],
+      "script": "02bf78c2e2b6d8f9c3b7a10851e0e9ddc20112e8100e9d0713cdf05773dee7ab",
+      "parameters": []
+    },
+    {
+      "key": "enable-remote-desktop",
+      "platforms": [
+        "windows"
+      ],
+      "script": "8bb895fab834ba92acf7ba2f6c4c2af00e7c2b331bba00a2b54264c5c6ecf348",
+      "parameters": []
+    },
+    {
+      "key": "fix-clock",
+      "platforms": [
+        "windows"
+      ],
+      "script": "a17d090f0076a410fa32497d43bb676a232c39095e5c783d134798ac69789f2e",
+      "parameters": []
+    },
+    {
+      "key": "fix-dns",
+      "platforms": [
+        "windows"
+      ],
+      "script": "faa58f3f46caf011431925618d5b0a825c425e137f72cee9055f658c75b9a64e",
+      "parameters": []
+    },
+    {
+      "key": "fix-network",
+      "platforms": [
+        "windows"
+      ],
+      "script": "c8304999e21e706683c0c6635c79ca04ae4729507c1e4db9ee2dab68e0944111",
+      "parameters": []
+    },
+    {
+      "key": "fix-printing",
+      "platforms": [
+        "windows"
+      ],
+      "script": "f580a171f0fcacb8aef349b11095abe3e79d0b22477713b455e6c877102faa8f",
+      "parameters": []
+    },
+    {
+      "key": "fix-windows-update",
+      "platforms": [
+        "windows"
+      ],
+      "script": "633e06f88c47dd55031d00c02175087dfd25502d89d1c6682bd172c86950a27c",
+      "parameters": []
+    },
+    {
+      "key": "get-computer-info",
+      "platforms": [
+        "windows"
+      ],
+      "script": "ca18c0c242a3c82125ab486ce2e0b2fd6c701b152ec8372ba23e63cbb043e6a0",
+      "parameters": []
+    },
+    {
+      "key": "get-disk-space",
+      "platforms": [
+        "windows"
+      ],
+      "script": "832ebe56c44f47baea93f5396c914313bd3c91ba9cda732e0764fa7dd6d6390f",
+      "parameters": []
+    },
+    {
+      "key": "get-event-logs",
+      "platforms": [
+        "windows"
+      ],
+      "script": "dfa09b9529aaea94e4e1418207b6cc31bf2486ed0a8a0f0adb6a74faf533d268",
+      "parameters": [
+        {
+          "name": "LogName",
+          "type": "enum",
+          "values": [
+            "System",
+            "Application"
+          ],
+          "required": true,
+          "description": "Event log"
+        },
+        {
+          "name": "Count",
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "required": true,
+          "description": "Number of entries"
+        }
+      ]
+    },
+    {
+      "key": "get-installed-software",
+      "platforms": [
+        "windows"
+      ],
+      "script": "dbd6abed03ae2949142f3629d212f07046f79d9d421500d5533561a7759bccfe",
+      "parameters": []
+    },
+    {
+      "key": "get-network-config",
+      "platforms": [
+        "windows"
+      ],
+      "script": "51e4b4f61f44c0e8a95c23678b910938ad3fe1f4c3c511af49938420cf94981e",
+      "parameters": []
+    },
+    {
+      "key": "get-processes",
+      "platforms": [
+        "windows"
+      ],
+      "script": "be98bb447513f0d0182aad1e879e985f2849c5407d8cb96e74ea4cf421030bfb",
+      "parameters": []
+    },
+    {
+      "key": "get-services",
+      "platforms": [
+        "windows"
+      ],
+      "script": "770a62358bf402de8b0269ed22b0367d8ca5f4124249ddaca6d73198271e5e67",
+      "parameters": []
+    },
+    {
+      "key": "get-uptime",
+      "platforms": [
+        "windows"
+      ],
+      "script": "0be7bdd83b4c2a2501a82154163a01bb8059d166d88da2fc181bc85093f6fb21",
+      "parameters": []
+    },
+    {
+      "key": "install-msi",
+      "platforms": [
+        "windows"
+      ],
+      "script": "c93203138125309a05a0430ea45f6bcc341f7b15fd865b88797eb0d87d964f72",
+      "parameters": [
+        {
+          "name": "Url",
+          "type": "string",
+          "pattern": "^https://[^\\s\"'<>]{4,2000}$",
+          "required": true,
+          "description": "HTTPS link to the .msi file"
+        },
+        {
+          "name": "Sha256",
+          "type": "string",
+          "pattern": "^[A-Fa-f0-9]{64}$",
+          "required": true,
+          "description": "SHA-256 of the file"
+        }
+      ]
+    },
+    {
+      "key": "install-windows-updates",
+      "platforms": [
+        "windows"
+      ],
+      "script": "2a4d9d048f716bc7e432250640d3ce3cc0b07f89bfd30355d6e514aa17354865",
+      "parameters": [
+        {
+          "name": "Scope",
+          "type": "enum",
+          "values": [
+            "Security",
+            "SecurityAndCritical",
+            "All"
+          ],
+          "required": true,
+          "description": "Which updates"
+        },
+        {
+          "name": "Restart",
+          "type": "enum",
+          "values": [
+            "Never",
+            "IfNeeded"
+          ],
+          "required": true,
+          "description": "Restart afterwards"
+        },
+        {
+          "name": "KB",
+          "type": "string",
+          "pattern": "^KB[0-9]{6,8}$",
+          "required": false,
+          "description": "One update only (KB number)"
+        }
+      ]
+    },
+    {
+      "key": "install-winget-package",
+      "platforms": [
+        "windows"
+      ],
+      "script": "efd3809798e9cdde85133f482cfa80436acae7aac6c332dbf7c1d9b52aaeaa47",
+      "parameters": [
+        {
+          "name": "PackageId",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]{1,99}$",
+          "required": true,
+          "description": "winget package ID"
+        },
+        {
+          "name": "Version",
+          "type": "string",
+          "pattern": "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,39}$",
+          "required": false,
+          "description": "Version (blank for latest)"
+        }
+      ]
+    },
+    {
+      "key": "isolate-device",
+      "platforms": [
+        "windows"
+      ],
+      "script": "5445a9a5a51fa00dec97349457826d97d54338d62897169b6e01e6522ea3a4c9",
+      "parameters": [
+        {
+          "name": "Hours",
+          "type": "int",
+          "min": 0,
+          "max": 168,
+          "required": false,
+          "description": "Release automatically after this many hours (0 = only when you release it)"
+        }
+      ]
+    },
+    {
+      "key": "linux-check-updates",
+      "platforms": [
+        "linux"
+      ],
+      "script": "994da12999e50be8dc06676febca5ff0301db6d828a1de7df4950f11c8988911",
+      "parameters": []
+    },
+    {
+      "key": "linux-install-updates",
+      "platforms": [
+        "linux"
+      ],
+      "script": "2cad1b764a868b940b5542f4c41e01a4e645c3e158820803c287ecbf4fe212e9",
+      "parameters": []
+    },
+    {
+      "key": "macos-check-updates",
+      "platforms": [
+        "macos"
+      ],
+      "script": "fb07ba610026a58f8bc9e37a97d803a365522bc2cd5bd39cee62a71368b898e8",
+      "parameters": []
+    },
+    {
+      "key": "release-isolation",
+      "platforms": [
+        "windows"
+      ],
+      "script": "3031a0db9c34ab0efbd98cb9eb0de40aed3ef37d7e7ff1694647a602f3bf5cb9",
+      "parameters": []
+    },
+    {
+      "key": "repair-agent",
+      "platforms": [
+        "windows"
+      ],
+      "script": "2f20af00595bd296b4c2e41d156c700826e66199a42f68e3ed687871c778d09d",
+      "parameters": []
+    },
+    {
+      "key": "repair-system-files",
+      "platforms": [
+        "windows"
+      ],
+      "script": "bd782466d015cc8c7e6c8aaa0faf768a44a716c45b9819d6fc9357ef8038b965",
+      "parameters": []
+    },
+    {
+      "key": "restart-computer",
+      "platforms": [
+        "windows"
+      ],
+      "script": "dc38ef43c82751f78129437f45b28662814e4d5aa915d37f1f0ac2e92314567a",
+      "parameters": []
+    },
+    {
+      "key": "restart-service",
+      "platforms": [
+        "windows"
+      ],
+      "script": "258f4af5076849089fe5b6a4872a68c088546b9a156aea05b05860a69edd4dd5",
+      "parameters": [
+        {
+          "name": "ServiceName",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,80}$",
+          "required": true,
+          "description": "Service name (not display name)"
+        }
+      ]
+    },
+    {
+      "key": "scan-windows-updates",
+      "platforms": [
+        "windows"
+      ],
+      "script": "8e0286db8ff5fbd0a9a92ecbe8902579811541042a0fbde8d4ced7f32dc93bf4",
+      "parameters": []
+    },
+    {
+      "key": "set-safe-dns",
+      "platforms": [
+        "windows"
+      ],
+      "script": "c2dd35100837c39042bcfeab8f2c9d90c99135334c85673adca57f3447d31a56",
+      "parameters": [
+        {
+          "name": "Level",
+          "type": "enum",
+          "values": [
+            "security",
+            "family",
+            "off"
+          ],
+          "required": true,
+          "description": "What to block"
+        }
+      ]
+    },
+    {
+      "key": "summarise-event-errors",
+      "platforms": [
+        "windows"
+      ],
+      "script": "0bc1fe010a38f520f8dc77ad9d62436f65782dff6ed84f774c0e81be3b5fbd11",
+      "parameters": []
+    },
+    {
+      "key": "test-connectivity",
+      "platforms": [
+        "windows"
+      ],
+      "script": "7eee717a93671c5c213cf71699cdc9930b2e5679dec14e7c5db9e306808d0a37",
+      "parameters": [
+        {
+          "name": "Target",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.:-]{1,253}$",
+          "required": true,
+          "description": "Hostname or IP address"
+        },
+        {
+          "name": "Port",
+          "type": "int",
+          "min": 1,
+          "max": 65535,
+          "required": true,
+          "description": "TCP port"
+        }
+      ]
+    },
+    {
+      "key": "test-dns",
+      "platforms": [
+        "windows"
+      ],
+      "script": "3df22bcc506e4e4df9d9288d3431e228e08d020e5646905c749df8b2261c054d",
+      "parameters": [
+        {
+          "name": "Hostname",
+          "type": "string",
+          "pattern": "^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,62})(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}))*$",
+          "required": true,
+          "description": "Hostname to resolve"
+        }
+      ]
+    },
+    {
+      "key": "uninstall-msi",
+      "platforms": [
+        "windows"
+      ],
+      "script": "eb97c77716827a2ee19019b3737f4741c1464c78ec0147013f7ad2afabc36e0d",
+      "parameters": [
+        {
+          "name": "ProductCode",
+          "type": "string",
+          "pattern": "^\\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\}$",
+          "required": true,
+          "description": "MSI product code"
+        }
+      ]
+    },
+    {
+      "key": "uninstall-windows-update",
+      "platforms": [
+        "windows"
+      ],
+      "script": "dc1dafc2bd52dd48e7d0a6e84b5bfc32b0a94140e3f39b3dbee64b2af7291a95",
+      "parameters": [
+        {
+          "name": "KB",
+          "type": "string",
+          "pattern": "^(KB)?[0-9]{6,8}$",
+          "required": true,
+          "description": "Update to remove (KB number)"
+        }
+      ]
+    },
+    {
+      "key": "uninstall-winget-package",
+      "platforms": [
+        "windows"
+      ],
+      "script": "393c2f427f79654d217dd0989b99d602fc57040b657388907f189ed25802b4f3",
+      "parameters": [
+        {
+          "name": "PackageId",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]{1,99}$",
+          "required": true,
+          "description": "winget package ID"
+        }
+      ]
+    },
+    {
+      "key": "unix-disk-usage",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "script": "df5a1cbda97e0cd44fb1ead5f92f585003ec4b5fa74620ecac75c86682942ecf",
+      "parameters": [
+        {
+          "name": "Folder",
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9 ._/-]{0,200}$",
+          "required": false,
+          "description": "Folder to look in (default /)"
+        }
+      ]
+    },
+    {
+      "key": "unix-recent-logs",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "script": "a6292d1b6885960d8118afe17bb73d528855bdf26f6b0f332ed5b05362c282a7",
+      "parameters": [
+        {
+          "name": "Hours",
+          "type": "int",
+          "min": 1,
+          "max": 168,
+          "required": false,
+          "description": "How many hours back (default 24)"
+        }
+      ]
+    },
+    {
+      "key": "unix-restart",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "script": "bbc7ff29aa8ebd4fa042ff873f6ed03969313c8f48a31ee391456ff776f79906",
+      "parameters": [
+        {
+          "name": "Minutes",
+          "type": "int",
+          "min": 1,
+          "max": 120,
+          "required": false,
+          "description": "Minutes before the restart (default 5)"
+        }
+      ]
+    },
+    {
+      "key": "unix-restart-service",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "script": "602a9f8357a7264ee911f73536932f68a21033f13f1fb7c06143efa4019f7666",
+      "parameters": [
+        {
+          "name": "Service",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9@._-]{0,120}$",
+          "required": true,
+          "description": "Service name, like cups or com.apple.cupsd"
+        }
+      ]
+    },
+    {
+      "key": "unix-system-info",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "script": "da94e6882c3a059d4bb6817fe7912efed0f4da792f87862425acda2e55209ea1",
+      "parameters": []
+    },
+    {
+      "key": "unix-top-processes",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "script": "eef47792b6ac674a04a6136253000f41b5119e5df580d08b2479629fd31583d4",
+      "parameters": []
+    }
+  ]
+}

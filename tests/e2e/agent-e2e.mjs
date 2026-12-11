@@ -4,6 +4,9 @@
 // Usage: CONSOLE=http://127.0.0.1:47310 GATEWAY=https://127.0.0.1:47320 EMAIL=... PASSWORD=... node tests/e2e/agent-e2e.mjs
 import https from "node:https";
 import crypto from "node:crypto";
+import fs from "node:fs";
+// The Windows agent's current version, from the code, so this test never needs editing for a new agent.
+const AGENT_VERSION = /AGENT_VERSION = "([^"]+)"/.exec(fs.readFileSync(new URL("../../src/lib/agent-version.ts", import.meta.url), "utf8"))[1];
 
 const CONSOLE = process.env.CONSOLE ?? "http://127.0.0.1:47310";
 const GATEWAY = process.env.GATEWAY ?? "https://127.0.0.1:47320";
@@ -63,7 +66,9 @@ async function main() {
   // 2. Gateway: serves agent scripts, hides the console
   const script = await gatewayReq("GET", "/agent/install.ps1", { fingerprint });
   check("gateway serves install.ps1 over pinned HTTPS", script.status === 200 && script.text.includes("SentinelOS Agent installer"));
-  check("gateway serves agent.ps1", (await gatewayReq("GET", "/agent/agent.ps1", { fingerprint })).text.includes("$AgentVersion = '0.7.0'"));
+  check("gateway serves agent.ps1", (await gatewayReq("GET", "/agent/agent.ps1", { fingerprint })).text.includes(`$AgentVersion = '${AGENT_VERSION}'`));
+  const sigs = await Promise.all(["agent.ps1.sig", "commands.json", "commands.json.sig"].map((f) => gatewayReq("GET", `/agent/${f}`, { fingerprint })));
+  check("gateway serves the signatures and the signed list of approved scripts", sigs.every((r) => r.status === 200) && sigs[1].text.includes('"commands"'));
   check("gateway does not expose the console sign-in", (await gatewayReq("POST", "/api/auth/login", { body: {}, fingerprint })).status === 404);
   check("gateway does not expose console pages", (await gatewayReq("GET", "/", { fingerprint })).status === 404);
   let pinRejected = false;

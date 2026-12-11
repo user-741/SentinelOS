@@ -16,3 +16,7 @@ desktop/dist
 desktop/app/main.mjs
 desktop/app/main.mjs.LEGAL.txt
 desktop/app/package-lock.json
+
+# Never commit the release signing key
+*private-key*.pem
+*.key

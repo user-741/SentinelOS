@@ -9,6 +9,9 @@
     still scheduled and running, and repairs it if not. Each task repairs the other.
   - Files live in C:\ProgramData\SentinelOS\Agent and are readable by administrators only.
   - Talks only to the console it was installed from, over HTTPS with a pinned certificate.
+  - Only runs code signed with the SentinelOS release key: its own updates, and command scripts
+    that are in the signed list of approved scripts (commands.json). Even a console that has been
+    taken over can't make it run anything else.
   - Does not record the screen, read personal files, or collect passwords.
   - With agent protection on (Settings in SentinelOS), administrators on this PC can't change,
     stop or delete the agent's files and tasks, and attempts are reported to the console.
@@ -18,7 +21,7 @@
 param([switch]$Enroll, [string]$Token, [switch]$Watchdog, [switch]$RegisterTasks, [switch]$Uninstall, [string]$Code, [string]$By)
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '0.7.0'
+$AgentVersion = '0.8.0'
 $Root = Join-Path $env:ProgramData 'SentinelOS\Agent'
 $ConfigFile = Join-Path $Root 'config.json'
 $CredFile = Join-Path $Root 'credential.bin'
@@ -55,6 +58,81 @@ if ($Config.fingerprint) {
   $pin = [string]$Config.fingerprint
   [Net.ServicePointManager]::ServerCertificateValidationCallback = [scriptblock]::Create(
     "param(`$s,`$c,`$ch,`$e) ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash(`$c.GetRawCertData())) -replace '-') -eq '$pin'")
+}
+
+# --- Release signatures ---------------------------------------------------------------------------
+# The public half of the SentinelOS release key. The private half never leaves the maintainer's
+# computer. Signatures cover the file with carriage returns removed (RSA, PKCS #1 v1.5, SHA-256).
+$ReleaseKey = '<RSAKeyValue><Modulus>vxl0syGMotXkzbiNzVg2+LSnt0zjvuBR8zePZ/TTrzUgUoyPkijtB9CjiJ/59R68dNvx8abDiM5ZIlaqM+HhvRAe+mBhHamyvLp/tmAcn1QDQ0e1J+74FAMsgyhMw8TxectYxFF1MiNAM6E4yh/qcXMRVhpbNF/NbKBuQu7H34zydxMPcaD8oSLu2NrisIvbJCrn7voN6PoWgCmoTW1GUTSzA6msdapSO5bFci1/BAVzpvHTPEKApD/b+34SvEVnvyx+V2gD1OqBf9jvjAYXXFkC5zi0h1+bG82/4pOYKcfAjKSFmK+OL/yU5aFsGNduyjPfZKexblazSA2k5Yte9kTYiaXIuknt9p+kwaN6p5UPGNtKKUe2Oz6FfIJrXXBQPiesbEz3PnlAPIf5PVAmHiS9xBJyFgXoAgYXU2g7J1RWJl+aUXuSBU/YNz6rlPcJF/YspoT5bcBfHsA9mFOT6IYgt1K5qoVxaShXLX+3WJqswD+m/WN3ir95i91RsrJL</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>'
+$CommandsFile = Join-Path $Root 'commands.json'
+
+function Get-CanonicalBytes([byte[]]$Bytes) {
+  $text = [Text.Encoding]::UTF8.GetString($Bytes)
+  if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+  return [Text.Encoding]::UTF8.GetBytes(($text -replace "`r", ''))
+}
+
+function Test-ReleaseSignature([byte[]]$Bytes, [string]$SignatureB64) {
+  try {
+    $sig = [Convert]::FromBase64String($SignatureB64.Trim())
+    $xml = [xml]$ReleaseKey
+    $params = New-Object Security.Cryptography.RSAParameters
+    $params.Modulus = [Convert]::FromBase64String($xml.RSAKeyValue.Modulus)
+    $params.Exponent = [Convert]::FromBase64String($xml.RSAKeyValue.Exponent)
+    $rsa = New-Object Security.Cryptography.RSACng
+    try {
+      $rsa.ImportParameters($params)
+      return $rsa.VerifyData((Get-CanonicalBytes $Bytes), $sig, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    } finally { $rsa.Dispose() }
+  } catch { return $false }
+}
+
+function Get-Sha256Hex([string]$Text) {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try { return (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($Text -replace "`r", ''))) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
+}
+
+# Downloads a file and its signature from the console. Returns the text only if the signature is good.
+function Get-SignedFile([string]$Name) {
+  $server = (Get-Servers)[0]
+  $client = New-Object Net.WebClient
+  $bytes = $client.DownloadData("$server/agent/$Name")
+  $sig = $client.DownloadString("$server/agent/$Name.sig")
+  if (-not (Test-ReleaseSignature $bytes $sig)) { throw "$Name from the console is not signed with the SentinelOS release key" }
+  return @{ Bytes = $bytes; Signature = $sig.Trim(); Text = ([Text.Encoding]::UTF8.GetString((Get-CanonicalBytes $bytes))) }
+}
+
+function Set-SignatureProblem([string]$What) {
+  Write-Log "Signature check: $What"
+  $State['signatureError'] = $What
+  $State['signatureErrorAt'] = (Get-Date).ToUniversalTime().ToString('o')
+}
+
+# The signed list of approved command scripts, checked every time it's read.
+function Get-CommandList {
+  if (-not (Test-Path $CommandsFile) -or -not (Test-Path "$CommandsFile.sig")) { return $null }
+  $bytes = [IO.File]::ReadAllBytes($CommandsFile)
+  if (-not (Test-ReleaseSignature $bytes ([IO.File]::ReadAllText("$CommandsFile.sig")))) { Set-SignatureProblem 'The saved list of approved scripts was changed on this PC'; return $null }
+  return ([Text.Encoding]::UTF8.GetString((Get-CanonicalBytes $bytes)) | ConvertFrom-Json)
+}
+
+function Update-CommandList([string]$WantHash) {
+  if ($WantHash -and (Test-Path $CommandsFile) -and (Get-Sha256Hex ([IO.File]::ReadAllText($CommandsFile))) -eq $WantHash) { return }
+  try {
+    $f = Get-SignedFile 'commands.json'
+    [IO.File]::WriteAllBytes($CommandsFile, $f.Bytes)
+    [IO.File]::WriteAllText("$CommandsFile.sig", $f.Signature)
+    Write-Log 'Updated the signed list of approved scripts'
+  } catch { Set-SignatureProblem $_.Exception.Message }
+}
+
+# The approved entry for a script, or $null if the script isn't in the signed list.
+function Find-ApprovedScript([string]$Script) {
+  $list = Get-CommandList
+  if (-not $list) { Update-CommandList ''; $list = Get-CommandList }
+  if (-not $list) { return $null }
+  $hash = Get-Sha256Hex $Script
+  return @($list.commands | Where-Object { $_.script -eq $hash -and @($_.platforms) -contains 'windows' }) | Select-Object -First 1
 }
 
 function Get-Servers {
@@ -301,7 +379,14 @@ function Invoke-Jobs([string]$Credential) {
   foreach ($job in @($r.Body.jobs)) {
     if (-not $job) { continue }
     Write-Log "Running command '$($job.name)' ($($job.id))"
-    $bad = Test-JobParameters $job.parameterSpec $job.parameters ([bool]$job.background)
+    $approved = Find-ApprovedScript ([string]$job.script)
+    if (-not $approved) {
+      Set-SignatureProblem "Refused the command '$($job.name)': its script isn't in the signed list of approved scripts"
+      Send-Json "/api/agent/jobs/$($job.id)" @{ status = 'FAILED'; exitCode = -1; stderr = 'Refused by the agent: this script is not signed with the SentinelOS release key.' } $Credential | Out-Null
+      continue
+    }
+    # The parameter rules come from the signed list, not from the console.
+    $bad = Test-JobParameters $approved.parameters $job.parameters ([bool]$job.background)
     if ($bad) { Send-Json "/api/agent/jobs/$($job.id)" @{ status = 'FAILED'; exitCode = -1; stderr = "Rejected by agent: $bad" } $Credential | Out-Null; continue }
     Send-Json "/api/agent/jobs/$($job.id)" @{ status = 'RUNNING' } $Credential | Out-Null
     if ($job.background) { Start-BackgroundJob $job; continue }
@@ -607,6 +692,7 @@ function Get-AgentHealth {
     psVersion      = [string]$PSVersionTable.PSVersion
     backgroundJobs = @(Get-ChildItem (Join-Path $Root 'jobs\bg') -Directory -ErrorAction SilentlyContinue).Count
     protection     = (Get-ProtectionHealth)
+    signatureError = $(if ($State['signatureErrorAt'] -and ([datetime]$State['signatureErrorAt']) -gt (Get-Date).AddDays(-1)) { [string]$State['signatureError'] } else { $null })
     isolatedSince  = $(if (Test-Path $IsolationFile) { try { [string](Get-Content $IsolationFile -Raw | ConvertFrom-Json).since } catch { 'unknown' } } else { $null })
   }
 }
@@ -698,14 +784,16 @@ function Remove-Agent([string]$Reason) {
 function Update-Agent([string]$Latest) {
   if (-not $Latest -or $Latest -eq $AgentVersion) { return }
   try {
-    $server = (Get-Servers)[0]
-    $code = (New-Object Net.WebClient).DownloadString("$server/agent/agent.ps1")
-    [void][scriptblock]::Create($code)
-    if ($code -notmatch "AgentVersion = '$([regex]::Escape($Latest))'") { return }
-    Set-Content -Path (Join-Path $Root 'agent.ps1') -Value $code -Encoding UTF8
-    try { $u = (New-Object Net.WebClient).DownloadString("$server/agent/uninstall.ps1"); [void][scriptblock]::Create($u); Set-Content -Path (Join-Path $Root 'uninstall.ps1') -Value $u -Encoding UTF8 } catch { Write-Log "Could not update uninstall.ps1: $($_.Exception.Message)" }
+    $agent = Get-SignedFile 'agent.ps1'
+    [void][scriptblock]::Create($agent.Text)
+    if ($agent.Text -notmatch "AgentVersion = '$([regex]::Escape($Latest))'") { return }
+    try { $u = Get-SignedFile 'uninstall.ps1'; [void][scriptblock]::Create($u.Text); Set-Content -Path (Join-Path $Root 'uninstall.ps1') -Value $u.Text -Encoding UTF8 } catch { Write-Log "Could not update uninstall.ps1: $($_.Exception.Message)" }
+    Set-Content -Path (Join-Path $Root 'agent.ps1') -Value $agent.Text -Encoding UTF8
     Write-Log "Updated agent $AgentVersion -> $Latest"
-  } catch { Write-Log "Agent update failed: $($_.Exception.Message)" }
+  } catch {
+    if ($_.Exception.Message -match 'not signed') { Set-SignatureProblem "Refused an agent update: $($_.Exception.Message)" }
+    Write-Log "Agent update failed: $($_.Exception.Message)"
+  }
 }
 
 # --- Main ----------------------------------------------------------------------------------------
@@ -714,6 +802,8 @@ try {
   if ($RegisterTasks) {
     Register-AgentTask
     Register-WatchdogTask
+    # Re-registering resets a task's permissions: lock them again if protection is on.
+    Set-TaskLock $TaskName; Set-TaskLock $WatchdogTask
     Write-Log 'Scheduled tasks registered'
     exit 0
   }
@@ -784,6 +874,7 @@ try {
   try { Sync-Protection $r.Body.protection } catch { Write-Log "Agent protection check failed: $($_.Exception.Message)" }
   try { Update-Servers $r.Body.servers } catch { Write-Log "Could not update console addresses: $($_.Exception.Message)" }
   Update-BackgroundJobs $credential
+  try { Update-CommandList ([string]$r.Body.commandsHash) } catch { Write-Log "Could not update the approved scripts: $($_.Exception.Message)" }
   if ($r.Body.pendingJobs -gt 0) { Invoke-Jobs $credential }
   Update-Agent ([string]$r.Body.latestAgentVersion)
   $State['lastRunMs'] = [int]((Get-Date) - $started).TotalMilliseconds

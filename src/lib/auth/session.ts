@@ -14,7 +14,15 @@ export type CurrentUser = {
   name: string;
   role: Role;
   sessionId: string;
+  /** Two-step sign-in is required for console users and this user hasn't set it up yet. */
+  needsTwoStep?: boolean;
 };
+
+/** Whether an administrator made two-step sign-in compulsory for console users (Settings). */
+export const twoStepRequired = cache(async (): Promise<boolean> => {
+  const row = await prisma.appSetting.findUnique({ where: { key: "security" } });
+  return (row?.value as { requireTwoStep?: boolean } | undefined)?.requireTwoStep === true;
+});
 
 export function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -48,8 +56,23 @@ export async function createSession(userId: string) {
   });
 }
 
-/** Resolves the signed-in user for this request, enforcing absolute and idle expiry. */
+/**
+ * The signed-in user for this request, enforcing absolute and idle expiry. Null as well when
+ * two-step sign-in is compulsory and they haven't set it up: then nothing in the console loads for
+ * them. Only the setup page and its API use getUserPendingTwoStep.
+ */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  const user = await loadSessionUser();
+  return user && !user.needsTwoStep ? user : null;
+});
+
+/** The signed-in user who still has to set up compulsory two-step sign-in, or null. */
+export const getUserPendingTwoStep = cache(async (): Promise<CurrentUser | null> => {
+  const user = await loadSessionUser();
+  return user?.needsTwoStep ? user : null;
+});
+
+const loadSessionUser = cache(async (): Promise<CurrentUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const session = await prisma.session.findUnique({
@@ -73,6 +96,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     name: session.user.name,
     role: session.user.role.name as Role,
     sessionId: session.id,
+    needsTwoStep: session.user.role.name !== "STAFF" && !session.user.totpEnabledAt && (await twoStepRequired()),
   };
 });
 
@@ -86,7 +110,10 @@ export async function destroySession() {
 /** For route handlers: throws AuthError when not signed in or not permitted. */
 export async function requirePermission(permission: Permission): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) throw new AuthError(401, "Not signed in");
+  if (!user) {
+    if (await getUserPendingTwoStep()) throw new AuthError(403, "Set up two-step sign-in first. Your administrator requires it.");
+    throw new AuthError(401, "Not signed in");
+  }
   if (!can(user.role, permission)) throw new AuthError(403, "You do not have permission to do that");
   return user;
 }

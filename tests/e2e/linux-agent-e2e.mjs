@@ -3,6 +3,7 @@
 // Usage: EMAIL=<admin> PASSWORD=<pw> node tests/e2e/linux-agent-e2e.mjs
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 
 const CONSOLE = process.env.CONSOLE ?? "http://127.0.0.1:47310";
 const ROOT = "/var/lib/sentinelos";
@@ -82,12 +83,43 @@ async function main() {
   check("no injected command ran", !fs.existsSync("/tmp/pwned"));
   check("job files are cleaned up", fs.readdirSync(`${ROOT}/jobs`).length === 0);
 
+  // Release signatures: the agent keeps the signed list of approved scripts and runs nothing else.
+  check("the agent keeps the signed list of approved scripts", fs.existsSync(`${ROOT}/commands.json`) && fs.existsSync(`${ROOT}/commands.json.sig`));
+  // The agent's own functions, without its main part, to call them one at a time.
+  const src = fs.readFileSync(`${ROOT}/agent.sh`, "utf8");
+  fs.writeFileSync("/tmp/agent-functions.sh", src.slice(0, src.lastIndexOf('\nmkdir -p "$TMP"')));
+  const fn = (call) => spawnSync("bash", ["-c", `source /tmp/agent-functions.sh; ${call}`], { encoding: "utf8" }).stdout;
+  fs.writeFileSync("/tmp/evil.sh", "#!/bin/bash\ntouch /tmp/pwned-unsigned\n");
+  check("a script that isn't in the signed list is refused", fn("approved /tmp/evil.sh && echo APPROVED || echo REFUSED").includes("REFUSED"));
+  const before = fs.readFileSync(`${ROOT}/commands.json`, "utf8");
+  fs.writeFileSync(`${ROOT}/commands.json`, before.replace(/"script": "[0-9a-f]{64}"/, '"script": "' + "a".repeat(64) + '"'));
+  check("a list changed on the PC fails its signature check", fn("verified $ROOT/commands.json $ROOT/commands.json.sig && echo GOOD || echo BAD").includes("BAD"));
+  fs.writeFileSync(`${ROOT}/commands.json`, before);
+
   sh(`sed -i 's/^AGENT_VERSION=.*/AGENT_VERSION=0.0.1/' ${ROOT}/agent.sh`);
   runAgent();
-  check("it updates itself from the console", /^AGENT_VERSION=0\.6\.0$/m.test(fs.readFileSync(`${ROOT}/agent.sh`, "utf8")));
+  check("it updates itself from the console, signed", /^AGENT_VERSION=0\.7\.0$/m.test(fs.readFileSync(`${ROOT}/agent.sh`, "utf8")));
 
   const lines = log().split("\n").filter((l) => l.includes(" ERROR "));
   check("no errors in the agent log", lines.length === 0, lines.at(-1));
+
+  // A console that was taken over serves a changed agent: the agent refuses it.
+  const served = path.resolve("desktop/stage/server/public/agent/agent.sh");
+  const original = fs.readFileSync(served);
+  try {
+    fs.writeFileSync(served, Buffer.concat([original, Buffer.from("\ntouch /tmp/pwned-update\n")]));
+    sh(`sed -i 's/^AGENT_VERSION=.*/AGENT_VERSION=0.0.1/' ${ROOT}/agent.sh`);
+    runAgent();
+    check("an update that isn't signed is refused", /^AGENT_VERSION=0\.0\.1$/m.test(fs.readFileSync(`${ROOT}/agent.sh`, "utf8")) && log().includes("agent.sh from the console is not signed"));
+    runAgent(); // the refusal is reported at the next check-in
+    const alerts = (await req("GET", `/devices/${id}?tab=alerts`)).text;
+    check("and the console raises an alert", alerts.includes(`The SentinelOS agent on ${hostname} needs attention`));
+  } finally {
+    fs.writeFileSync(served, original);
+  }
+  runAgent();
+  check("the signed update goes through again", /^AGENT_VERSION=0\.7\.0$/m.test(fs.readFileSync(`${ROOT}/agent.sh`, "utf8")));
+  check("nothing unsigned ran", !fs.existsSync("/tmp/pwned-update") && !fs.existsSync("/tmp/pwned-unsigned"));
 
   check("remove the computer in the console", (await req("DELETE", `/api/devices/${id}`, { confirmHostname: hostname })).status === 200);
   runAgent();

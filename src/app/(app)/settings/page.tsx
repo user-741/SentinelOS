@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, twoStepRequired } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { env } from "@/lib/env";
 import { formatDateTime, relativeTime, enumLabel } from "@/lib/format";
 import { PASSWORD_RULES } from "@/lib/auth/password";
 import { Badge, Card, CardContent, CardHeader, CardTitle, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
-import { AgentProtectionToggle, AlertRulesForm, ApiTokens, ChangePasswordForm, NewUserButton, NotificationSettings, TwoStepCard, UpdateCheckToggle, UserRowActions } from "./settings-client";
+import { AgentProtectionToggle, AlertRulesForm, ApiTokens, ChangePasswordForm, NewUserButton, NotificationSettings, RequireTwoStepToggle, TwoStepCard, UpdateCheckToggle, UserRowActions } from "./settings-client";
 import { updateStatus } from "@/lib/update-check";
 import { APP_VERSION } from "@/lib/version";
 import { decryptSecret } from "@/lib/auth/totp";
@@ -40,6 +40,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   // Alert types added after the rules were first saved get their defaults.
   const rules = saved.length ? [...saved, ...Object.entries(ALERT_DEFAULTS).filter(([t]) => !saved.some((r) => r.type === t)).map(([type, d]) => ({ type, ...d }))] : saved;
   const protectOn = await protectionEnabled();
+  const requireTwoStep = await twoStepRequired();
   const canNotify = can(me.role, "notifications:manage");
   const update = await updateStatus(true).catch(() => null);
   const tokens = can(me.role, "reports:export")
@@ -145,6 +146,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               ))}
             </tbody>
           </Table>
+          <div className="border-t px-4 py-3">
+            <RequireTwoStepToggle enabled={requireTwoStep} mine={!!mine.totpEnabledAt} />
+          </div>
         </Card>
       )}
 

@@ -5,7 +5,10 @@ import { prisma } from "@/lib/db";
 import { assertSameOrigin, handler, HttpError, parseJson } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { verifyPassword } from "@/lib/auth/password";
-import { clientIp, getCurrentUser } from "@/lib/auth/session";
+import { clientIp, getCurrentUser as signedInUser, getUserPendingTwoStep, twoStepRequired } from "@/lib/auth/session";
+
+/** Also for people who must set up two-step sign-in before anything else. */
+const getCurrentUser = async () => (await signedInUser()) ?? (await getUserPendingTwoStep());
 import { rateLimit } from "@/lib/rate-limit";
 import {
   decryptSecret,
@@ -83,6 +86,7 @@ export const POST = handler(async (req: Request) => {
       throw new HttpError(400, "Password is incorrect");
     }
     if (input.action === "disable") {
+      if (me.role !== "STAFF" && (await twoStepRequired())) throw new HttpError(409, "Two-step sign-in is required for everyone, so it can't be turned off. An administrator can change this in Settings.");
       await prisma.user.update({ where: { id: me.id }, data: { totpSecret: null, totpPendingSecret: null, totpEnabledAt: null, totpLastStep: null, recoveryCodeHashes: [] } });
       await audit({ actor: me, action: "account.twostep.disable", success: true, ipAddress: ip });
       return NextResponse.json({ ok: true });

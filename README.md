@@ -109,6 +109,8 @@ It does **not** record the screen or keystrokes, read personal files, look at br
 | Staff portal | Served on its own HTTPS port (47330) that allows only the portal's pages and actions. Staff accounts can only see and reply to their own tickets, never internal notes, devices or the console. Invite links are single-use and expire after 7 days. |
 | Microsoft 365 and email | The app secret and mailbox password are encrypted like the other secrets. Microsoft 365 permissions are the minimum needed, blocking sign-in is administrator-only, and every action is recorded. |
 | AI assistant | Off by default. It sends the alert, PC or ticket details only to the Ollama address you set, warns if that address isn't on your network, never includes credentials, and can't run anything. |
+| Signed agent code | Agents only run updates and scripts signed with the SentinelOS release key, which is kept offline by the maintainer and never on a console. A console that was taken over can't make agents run anything that wasn't released. See [docs/SIGNING.md](docs/SIGNING.md). |
+| Two-step sign-in | Can be made compulsory for everyone. Until someone sets it up, nothing in the console loads for them and their API tokens don't work. |
 | Agent protection | Removal codes are random, different for each PC, encrypted in the database and stored on the PC only as a slow (PBKDF2) hash that only SYSTEM can read. Showing a code is administrator-only and recorded. Five wrong codes lock removal on that PC for an hour. A reinstall only unlocks the agent with a valid install command from SentinelOS. |
 | Isolation and blocking | Isolation keeps the connection to SentinelOS open and undoes itself if it would cut the PC off. App blocking refuses to touch PCs that already have AppLocker rules from someone else. |
 | Exports | CSV cells are protected against spreadsheet formula injection. |
@@ -156,8 +158,9 @@ node tests/e2e/helpdesk-e2e.mjs            # 65 checks of the staff portal, SLAs
 node tests/e2e/m365-e2e.mjs                # 23 checks of Microsoft 365 against a fake Graph server
 node tests/e2e/v6-e2e.mjs                  # 29 checks of VPN access, isolation, protection and reports
 node tests/e2e/protection-e2e.mjs          # 22 checks of agent protection, tamper alerts and removal codes
+node tests/e2e/require-two-step-e2e.mjs    # 18 checks of compulsory two-step sign-in
 node tests/e2e/ai-e2e.mjs                  # 22 checks of the AI assistant against a fake Ollama server
-sudo node tests/e2e/linux-agent-e2e.mjs    # 23 checks that install the real Mac and Linux agent on this Linux computer
+sudo node tests/e2e/linux-agent-e2e.mjs    # 30 checks that install the real Mac and Linux agent on this Linux computer, including refusing unsigned code
 ```
 
 The end-to-end suite acts exactly like a real agent. It checks enrolment, code reuse, certificate pinning, check-ins with PowerShell-shaped data, compliance, the change timeline, alerts opening and closing, remote commands, tickets, CSV exports, and device removal. Set `EMAIL` and `PASSWORD` to an administrator account first. See [docs/QA-REPORT.md](docs/QA-REPORT.md) for the latest results, including the load tests.
@@ -166,6 +169,8 @@ The end-to-end suite acts exactly like a real agent. It checks enrolment, code r
 
 - [PRIVACY.md](PRIVACY.md): what SentinelOS collects, where it's kept, and what it never collects.
 - [SECURITY.md](SECURITY.md): how to report a vulnerability.
+- [Code signing policy](CODE_SIGNING.md): who signs releases, and how.
+- [docs/SIGNING.md](docs/SIGNING.md): how the agent checks that updates and scripts are genuine.
 - [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## License

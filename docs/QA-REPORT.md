@@ -1,3 +1,22 @@
+# QA report: SentinelOS 0.7.3
+
+Date: 11 December 2026. Adds signed agent code and compulsory two-step sign-in.
+
+| Test | Result |
+|---|---|
+| Unit tests, including the signature checks (every agent file signed, the list of approved scripts current, a changed file or another key's signature caught, Windows and Unix line endings giving the same result) | **229 passed**, 6 skipped |
+| All 11 end-to-end suites | **410 checks passed**, no failures |
+| Real Mac and Linux agent (installed on Ubuntu): keeps the signed list of approved scripts, refuses a script not in it, notices a list changed on the PC, updates itself only with a signed update, refuses an update changed on the console and raises an alert, runs nothing unsigned | Passed |
+| Compulsory two-step sign-in: refused for an administrator without it, pages and API closed until it's set up with nothing from the console in the reply, API tokens refused, can't be turned off while compulsory | **18 / 18 passed** |
+| Accessibility scan of 16 console screens | **0 issues** |
+| npm audit (installed app) | Only the known build-tool and developer-tool advisories listed in SECURITY.md |
+
+Found and fixed while testing: when two-step sign-in was compulsory, the redirect reply for a console page still carried that page's data, because Next.js renders the page alongside the layout. Someone who hasn't set it up now counts as not signed in everywhere except the setup page. Also, a device page's tab title looked up the device before checking who was signed in.
+
+The Windows agent's signature checks (PowerShell, .NET RSACng) will be confirmed on the Windows 11 Home test laptop once 0.7.3 is installed.
+
+---
+
 # QA report: SentinelOS 0.7.2
 
 Date: 11 December 2026. Adds agent protection.

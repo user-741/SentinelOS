@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getUserPendingTwoStep } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { MobileNav, Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  // Two-step sign-in is compulsory and this person hasn't set it up: that comes first.
+  if (!user) redirect((await getUserPendingTwoStep()) ? "/two-step-setup" : "/login");
   // Staff accounts only ever see the self-service portal.
   if (user.role === "STAFF") redirect("/portal");
   const update = await updateStatus().catch(() => null);

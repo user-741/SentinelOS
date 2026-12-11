@@ -9,6 +9,7 @@ import { SHELL_AGENT_VERSION } from "@/lib/agent-version";
 import { clientIp } from "@/lib/auth/session";
 import { portalUrl } from "@/lib/tickets";
 import { protectionEnabled, protectionFor } from "@/lib/agent-protection";
+import { commandListHash } from "@/lib/command-list";
 
 /** Periodic agent check-in: facts, metrics, optional inventory and security posture. */
 export const POST = handler(async (req: Request) => {
@@ -32,6 +33,8 @@ export const POST = handler(async (req: Request) => {
     // "Get IT help": trust the desktop app's portal certificate and add a shortcut, or remove both.
     // The console's current addresses (new IP, VPN). The agent adds them to its list; the pin stays the same.
     servers: agentEndpoint()?.urls ?? [],
+    // The current signed list of approved scripts. Agents only run scripts that are in it.
+    commandsHash: commandListHash(),
     // Agent protection (Windows): lock the agent, and the hash it checks a removal code against.
     protection: await protectionFor({ ...device, platform: body.facts.platform ?? device.platform }, protectOn),
     portal: shortcut && url ? { enabled: true, url, cert: process.env.SENTINEL_PORTAL_CERT || null } : { enabled: false },

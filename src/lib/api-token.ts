@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { can, type Permission } from "@/lib/auth/rbac";
-import { getCurrentUser, type CurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getUserPendingTwoStep, twoStepRequired, type CurrentUser } from "@/lib/auth/session";
 import { HttpError } from "@/lib/api";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -26,11 +26,15 @@ export async function apiCaller(req: Request, permission: Permission): Promise<C
     if (!row || row.revokedAt || (row.expiresAt && row.expiresAt < new Date()) || !row.user.isActive) throw new HttpError(401, "Invalid or expired API token");
     if (!rateLimit(`apitoken:${row.id}`, 600, 60_000).ok) throw new HttpError(429, "Rate limit: 600 requests a minute per token");
     if (!can(row.user.role.name, permission)) throw new HttpError(403, "This token's owner doesn't have permission for that");
+    if (!row.user.totpEnabledAt && (await twoStepRequired())) throw new HttpError(403, "Two-step sign-in is required, and this token's owner hasn't set it up");
     if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000) await prisma.apiToken.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
     return { id: row.user.id, email: row.user.email, name: row.user.name, role: row.user.role.name as CurrentUser["role"], sessionId: `token:${row.id}`, via: "token" };
   }
   const user = await getCurrentUser();
-  if (!user) throw new HttpError(401, "Send an API token: Authorization: Bearer sos_...");
+  if (!user) {
+    if (await getUserPendingTwoStep()) throw new HttpError(403, "Set up two-step sign-in first. Your administrator requires it.");
+    throw new HttpError(401, "Send an API token: Authorization: Bearer sos_...");
+  }
   if (!can(user.role, permission)) throw new HttpError(403, "You do not have permission to do that");
   return { ...user, via: "session" };
 }

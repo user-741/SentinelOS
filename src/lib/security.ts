@@ -96,6 +96,7 @@ export type AgentHealth = {
   backgroundJobs?: number | null;
   isolatedSince?: string | null;
   protection?: { on?: boolean | null; error?: string | null };
+  signatureError?: string | null;
   tamper?: { at: Date; what: string }[];
   /** Set by the console when the agent was removed on the PC with its removal code. */
   removedAt?: string;
@@ -109,6 +110,7 @@ export function agentProblems(h: AgentHealth | null | undefined, agentVersion?: 
   if ((h.errors24h ?? 0) >= 10) out.push(`${h.errors24h} failed runs in the last 24 hours${h.lastError ? ` (last: ${h.lastError})` : ""}`);
   if (h.watchdogTask === false && agentVersion && !isNewer("0.5.0", agentVersion)) out.push("The watchdog task is missing, so the agent can't repair itself");
   if ((h.lastRunMs ?? 0) > 5 * 60_000) out.push(`Each run takes ${Math.round((h.lastRunMs ?? 0) / 60_000)} minutes (it should take seconds)`);
+  if (h.signatureError) out.push(`It refused code that isn't signed with the SentinelOS release key: ${h.signatureError}`);
   if ((h.repairs ?? []).length > 0) out.push(`The watchdog had to repair the agent: ${h.repairs![0].what}`);
   return out;
 }

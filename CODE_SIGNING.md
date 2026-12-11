@@ -1,10 +1,38 @@
-# Code signing
+# Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (applied for, December 2026). Until it's approved, releases are not signed.
+
+## What is signed
+
+`SentinelOS.exe` and the installer `SentinelOS-Setup-<version>.exe`, built by GitHub Actions (`.github/workflows/desktop-release.yml`) from the source in this public repository when a release is created. Nothing built anywhere else is signed with this certificate. Third-party programs inside the installer (PostgreSQL, Electron) keep their own publishers' signatures.
+
+The agent scripts that run on managed computers are signed separately, with the SentinelOS release key (see [docs/SIGNING.md](docs/SIGNING.md)).
+
+## Team and roles
+
+| Role | Who |
+|---|---|
+| Author, reviewer and approver | Latif Naderi ([@user-741](https://github.com/user-741)) |
+
+SentinelOS has one maintainer. Changes from anyone else are reviewed by the maintainer before they are merged. Every signing request is approved by hand. The maintainer uses multi-factor authentication on GitHub and SignPath.
+
+## Privacy
+
+SentinelOS will not transfer any information to other networked systems unless specifically requested by the user. It runs on your own computer, and your devices report only to your own console. The only outside request is an optional check for new versions on GitHub, which sends nothing about your computers and can be turned off in Settings.
+
+## What SentinelOS does to a computer
+
+SentinelOS is IT management software (RMM): an IT administrator installs its agent on computers they manage, with an install command from their own console. The agent is visible as two scheduled tasks and a folder, runs only approved and signed scripts, and can be removed from the console or with `uninstall.ps1`. Its security checks only report a computer's own settings (antivirus, firewall, updates) to its administrator. It does not look for or use weaknesses in other systems.
+
+---
+
+## Signing a build yourself
 
 SentinelOS releases are not signed yet. Windows shows "Windows protected your PC" (SmartScreen) the first time someone runs the installer. They can click More info, then Run anyway. Signing removes most of that warning and proves the file came from this project.
 
 The build is ready for signing. You only need a certificate, then set a few environment variables before running `node desktop/make-installer.mjs`. It signs `SentinelOS.exe` and the installer.
 
-## Options
+### Options
 
 | Option | Cost | Publisher name shown | Notes |
 | --- | --- | --- | --- |
@@ -14,7 +42,7 @@ The build is ready for signing. You only need a certificate, then set a few envi
 
 A free self-made certificate doesn't help: Windows doesn't trust it.
 
-## How to sign a build
+### How to sign a build
 
 Pick the one that matches your certificate, on a Windows computer with the Windows SDK (for signtool):
 
@@ -37,10 +65,10 @@ Optional: `SIGN_TIMESTAMP_URL` to use your provider's timestamp server, and `SIG
 Check the result:
 
 ```powershell
-Get-AuthenticodeSignature .\desktop\dist\SentinelOS-Setup-0.7.2.exe | Format-List Status, SignerCertificate
+Get-AuthenticodeSignature .\desktop\dist\SentinelOS-Setup-0.7.3.exe | Format-List Status, SignerCertificate
 ```
 
-## Signing policy
+### Signing policy
 
 This applies once releases are signed.
 

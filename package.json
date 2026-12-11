@@ -1,6 +1,6 @@
 {
   "name": "sentinelos",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "private": true,
   "description": "SentinelOS - enterprise endpoint monitoring and remote IT support platform",
   "scripts": {

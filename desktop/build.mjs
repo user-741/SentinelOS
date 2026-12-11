@@ -4,6 +4,7 @@ import { build } from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -14,6 +15,9 @@ const cp = (from, to) => fs.cpSync(from, to, { recursive: true, dereference: tru
 
 const standalone = path.join(root, ".next", "standalone");
 if (!fs.existsSync(path.join(standalone, "server.js"))) throw new Error("Run `npm run build` first (Next.js standalone output is missing).");
+// Refuse to package an agent that isn't signed with the release key, or an out-of-date list of
+// approved scripts: agents would refuse the update or every command. See docs/SIGNING.md.
+execFileSync(process.execPath, [path.join(root, "node_modules", "tsx", "dist", "cli.mjs"), path.join(root, "scripts", "check-agent-signing.ts")], { cwd: root, stdio: "inherit" });
 // Refuse to package a server built from older code: 0.7.0 once shipped a server that still said 0.6.0.
 {
   const built = fs.statSync(path.join(root, ".next", "BUILD_ID")).mtimeMs;

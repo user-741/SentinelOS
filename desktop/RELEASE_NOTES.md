@@ -1,5 +1,11 @@
 SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and run it. It also monitors Macs and Linux computers.
 
+[Code signing policy](https://github.com/user-741/SentinelOS/blob/main/CODE_SIGNING.md)
+
+**What's new in 0.7.3**
+- **Signed agent code:** agents only run updates and scripts signed with the SentinelOS release key, which never sits on a console. Even someone who takes over a console can't make them run anything else.
+- **Two-step sign-in for everyone:** administrators can make it compulsory (Settings > Console users).
+
 **What's new in 0.7.2**
 - **Agent protection:** people on a PC can't stop or remove the SentinelOS agent, even as administrators, without the PC's removal code. Attempts are undone and you get an alert.
 

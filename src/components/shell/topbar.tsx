@@ -43,3 +43,19 @@ export function Topbar({ user, canEnroll }: { user: { name: string; email: strin
     </header>
   );
 }
+
+/** A plain "Sign out" link, for screens without the top bar. */
+export function SignOutLink() {
+  return (
+    <button
+      type="button"
+      className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
+      onClick={async () => {
+        await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+        window.location.replace("/login");
+      }}
+    >
+      Sign out
+    </button>
+  );
+}

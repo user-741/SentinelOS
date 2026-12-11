@@ -17,7 +17,7 @@ const RECOMMEND: Record<string, string> = {
   SERVICE_STOPPED: "A Windows service that should be running has stopped. Restart it from Services (services.msc) and check the System event log.",
   DEFENDER_THREAT: "Open the PC's Security tab to see what Microsoft Defender found and where. Run a full scan from Security Centre, and find out how it got there.",
   SECURITY_OFF: "Something turned a security protection off. Turn it back on (Windows Security app) and check the PC's Changes tab for what changed first.",
-  AGENT_PROBLEM: "Run Repair agent from the PC's Commands tab. If the PC is offline, reinstall the agent with Add device; it keeps its history.",
+  AGENT_PROBLEM: "Run Repair agent from the PC's Commands tab. If the PC is offline, reinstall the agent with Add device; it keeps its history. If the agent refused unsigned code, SentinelOS on this computer may have been changed: check the audit log and reinstall SentinelOS from the official download.",
   REMOTE_TOOL: "Check with the user whether they installed it and why: scammers ask people to install these. Remove it, or approve it in Security Centre if your team uses it.",
   TAMPER: "Someone on this PC tried to stop or remove SentinelOS, and the agent undid it. Find out who was signed in (the PC's Activity tab) and talk to them. If they don't need to be an administrator, make them a standard user.",
 };

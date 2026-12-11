@@ -3,12 +3,14 @@
 # Runs every minute as root (systemd timer, cron, or a launchd daemon on Mac). Needs bash 3.2+, curl, awk,
 # sed and openssl, which every supported system has. Talks only to the SentinelOS console it was
 # installed from, pinned to that console's public key when it uses a self-signed certificate.
+# Only runs code signed with the SentinelOS release key: its own updates, and scripts that are in the
+# signed list of approved scripts (commands.json). Even a console that was taken over can't change that.
 #
 #   agent.sh --enroll <token>   first connection (run by install.sh)
 #   agent.sh --run              one check-in (what the timer runs)
 #   agent.sh --job <id> <sec>   internal: run one queued script and report the result
 
-AGENT_VERSION=0.6.0
+AGENT_VERSION=0.7.0
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
 export LC_ALL=C
@@ -50,6 +52,52 @@ post() {
     CODE=000
   done
 }
+# ---------- Release signatures ----------
+# Public half of the SentinelOS release key. Signatures cover the file with carriage returns removed.
+RELEASE_KEY='-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvxl0syGMotXkzbiNzVg2
++LSnt0zjvuBR8zePZ/TTrzUgUoyPkijtB9CjiJ/59R68dNvx8abDiM5ZIlaqM+Hh
+vRAe+mBhHamyvLp/tmAcn1QDQ0e1J+74FAMsgyhMw8TxectYxFF1MiNAM6E4yh/q
+cXMRVhpbNF/NbKBuQu7H34zydxMPcaD8oSLu2NrisIvbJCrn7voN6PoWgCmoTW1G
+UTSzA6msdapSO5bFci1/BAVzpvHTPEKApD/b+34SvEVnvyx+V2gD1OqBf9jvjAYX
+XFkC5zi0h1+bG82/4pOYKcfAjKSFmK+OL/yU5aFsGNduyjPfZKexblazSA2k5Yte
+9kTYiaXIuknt9p+kwaN6p5UPGNtKKUe2Oz6FfIJrXXBQPiesbEz3PnlAPIf5PVAm
+HiS9xBJyFgXoAgYXU2g7J1RWJl+aUXuSBU/YNz6rlPcJF/YspoT5bcBfHsA9mFOT
+6IYgt1K5qoVxaShXLX+3WJqswD+m/WN3ir95i91RsrJLAgMBAAE=
+-----END PUBLIC KEY-----'
+
+# verified <file> <base64 signature file>: true only if the file is signed with the release key.
+verified() {
+  printf '%s\n' "$RELEASE_KEY" >"$TMP/release-key.pem"
+  tr -d '\r' <"$1" >"$TMP/canonical" || return 1
+  openssl base64 -d -A <"$2" >"$TMP/signature.bin" 2>/dev/null || return 1
+  openssl dgst -sha256 -verify "$TMP/release-key.pem" -signature "$TMP/signature.bin" "$TMP/canonical" >/dev/null 2>&1
+}
+sha256_of() { tr -d '\r' <"$1" | openssl dgst -sha256 | awk '{print $NF}'; }
+sig_problem() { err "Signature check: $*"; printf '%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >"$ROOT/signature-error"; }
+
+# fetch_signed <name> <out>: downloads a file and its signature and keeps it only if it is signed.
+fetch_signed() {
+  curl -fsS --max-time 60 "${TLS[@]}" -o "$2.tmp" "$CUR/agent/$1" 2>>"$LOG" &&
+    curl -fsS --max-time 60 "${TLS[@]}" -o "$2.sig.tmp" "$CUR/agent/$1.sig" 2>>"$LOG" || { rm -f "$2.tmp" "$2.sig.tmp"; return 1; }
+  if verified "$2.tmp" "$2.sig.tmp"; then mv -f "$2.tmp" "$2" && mv -f "$2.sig.tmp" "$2.sig"; else rm -f "$2.tmp" "$2.sig.tmp"; sig_problem "$1 from the console is not signed with the SentinelOS release key"; return 1; fi
+}
+
+# Keeps the signed list of approved scripts up to date with the console's.
+update_commands() {
+  local want=$1 f="$ROOT/commands.json"
+  [ -n "$want" ] && [ -f "$f" ] && [ "$(sha256_of "$f")" = "$want" ] && return 0
+  [ -n "$CUR" ] && fetch_signed commands.json "$f" && log "Updated the signed list of approved scripts"
+}
+
+# approved <script file>: true if the script is in the signed list of approved scripts.
+approved() {
+  local f="$ROOT/commands.json" h
+  [ -f "$f" ] && [ -f "$f.sig" ] && verified "$f" "$f.sig" || { update_commands ""; [ -f "$f" ] && verified "$f" "$f.sig" || return 1; }
+  h=$(sha256_of "$1")
+  grep -q "\"script\": \"$h\"" "$f"
+}
+
 jget() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$2" | head -1; }
 jnum() { sed -n "s/.*\"$1\":\([0-9][0-9]*\).*/\1/p" "$2" | head -1; }
 jbool() { grep -q "\"$1\":true" "$2"; }
@@ -164,7 +212,9 @@ health() {
   local errs lasterr
   errs=$(grep -c "^$(date -u +%Y-%m-%d).* ERROR " "$LOG" 2>/dev/null)
   lasterr=$(grep ' ERROR ' "$LOG" 2>/dev/null | tail -1 | cut -c1-400)
-  printf '{"lastRunMs":%s,"errors24h":%s,"lastError":%s,"psVersion":%s,"backgroundJobs":%s}' "$(num "$1")" "$(num "$errs")" "$(jstr "${lasterr#* ERROR }")" "$(jstr "bash $BASH_VERSION")" "$(ls "$ROOT/jobs" 2>/dev/null | grep -c '\.pid$')"
+  local sigerr=""
+  [ -n "$(find "$ROOT/signature-error" -mmin -1440 2>/dev/null)" ] && sigerr=$(cut -f2- "$ROOT/signature-error")
+  printf '{"lastRunMs":%s,"errors24h":%s,"lastError":%s,"psVersion":%s,"backgroundJobs":%s,"signatureError":%s}' "$(num "$1")" "$(num "$errs")" "$(jstr "${lasterr#* ERROR }")" "$(jstr "bash $BASH_VERSION")" "$(ls "$ROOT/jobs" 2>/dev/null | grep -c '\.pid$')" "$(if [ -n "$sigerr" ]; then jstr "$sigerr"; else printf null; fi)"
 }
 
 # ---------- Jobs ----------
@@ -189,6 +239,13 @@ fetch_jobs() {
   # Start each script only once its parameters are written. They run on their own, so a long one
   # doesn't hold up the next check-in.
   for id in $ids; do
+    if ! approved "$ROOT/jobs/$id.sh"; then
+      sig_problem "Refused script $id: it isn't in the signed list of approved scripts"
+      printf 'Refused by the agent: this script is not signed with the SentinelOS release key.' >"$ROOT/jobs/$id.refused"
+      report_job "$id" FAILED -1 "" "$ROOT/jobs/$id.refused"
+      rm -f "$ROOT/jobs/$id".*
+      continue
+    fi
     log "Running script $id"
     nohup bash "$ROOT/agent.sh" --job "$id" "$(cat "$ROOT/jobs/$id.timeout")" >/dev/null 2>&1 &
   done
@@ -236,8 +293,8 @@ run_job() {
 self_update() {
   local want=$1 f="$TMP/agent.sh.new"
   [ -n "$want" ] && [ "$want" != "$AGENT_VERSION" ] && [ -n "$CUR" ] || return 0
-  if curl -fsS --max-time 60 "${TLS[@]}" -o "$f" "$CUR/agent/agent.sh" 2>>"$LOG" && bash -n "$f" && grep -q "^AGENT_VERSION=$want$" "$f"; then
-    mv -f "$f" "$ROOT/agent.sh" && chmod 700 "$ROOT/agent.sh" && log "Updated the agent to $want"
+  if fetch_signed agent.sh "$f" && bash -n "$f" && grep -q "^AGENT_VERSION=$want$" "$f"; then
+    rm -f "$f.sig"; mv -f "$f" "$ROOT/agent.sh" && chmod 700 "$ROOT/agent.sh" && log "Updated the agent to $want"
   else
     err "Could not update the agent to $want"; rm -f "$f"
   fi
@@ -271,6 +328,7 @@ checkin() {
     200)
       [ "$inv" = 1 ] && { echo "$now" >"$ROOT/inventory-at"; rm -f "$ROOT/inventory-wanted"; }
       jbool inventoryWanted "$out" && touch "$ROOT/inventory-wanted"
+      update_commands "$(jget commandsHash "$out")"
       [ "$(num "$(jnum pendingJobs "$out")")" != 0 ] && fetch_jobs
       update_servers "$out"
       self_update "$(jget latestAgentVersion "$out")"

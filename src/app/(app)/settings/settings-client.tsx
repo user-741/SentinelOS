@@ -606,6 +606,41 @@ export function UpdateCheckToggle({ enabled }: { enabled: boolean }) {
   );
 }
 
+export function RequireTwoStepToggle({ enabled, mine }: { enabled: boolean; mine: boolean }) {
+  const { refresh } = useRefresh();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="space-y-1">
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={enabled}
+          disabled={busy || (!enabled && !mine)}
+          onChange={async (e) => {
+            const on = e.target.checked;
+            if (on && !(await confirmDialog("Require two-step sign-in for everyone?\nPeople who haven't set it up will have to before they can use SentinelOS, and API tokens of people without it stop working.", { action: "Require it", destructive: false }))) return;
+            setBusy(true);
+            setError(null);
+            const r = await apiRequest("/api/settings/security", "PUT", { requireTwoStep: on });
+            if (!r.ok) setError(r.error);
+            await refresh();
+            setBusy(false);
+          }}
+        />
+        <span>
+          Require two-step sign-in for everyone
+          <span className="block text-xs text-muted-foreground">
+            {mine ? "Recommended. A stolen password alone can't get into SentinelOS, which controls all your computers." : "Set up two-step sign-in for your own account first, under Your account."}
+          </span>
+        </span>
+      </label>
+      {error && <p className="text-sm text-crit">{error}</p>}
+    </div>
+  );
+}
+
 export function AgentProtectionToggle({ enabled }: { enabled: boolean }) {
   const { refresh } = useRefresh();
   const [busy, setBusy] = useState(false);

@@ -56,6 +56,7 @@ type Tab = (typeof TABS)[number][0];
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; range?: string; category?: string; before?: string }> };
 
 export async function generateMetadata({ params }: Props) {
+  if (!(await getCurrentUser())) return { title: "Device" };
   const id = idSchema.safeParse((await params).id);
   if (!id.success) return { title: "Device" };
   const d = await prisma.device.findUnique({ where: { id: id.data }, select: { hostname: true } });
