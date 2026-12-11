@@ -58,7 +58,8 @@ try {
     foreach ($s in $Servers) {
       try {
         $c = New-Object Net.WebClient; $c.Headers['Content-Type'] = 'application/json'
-        $ok = (($c.UploadString("$s/api/agent/enroll-check", (@{ token = $Token } | ConvertTo-Json -Compress)) | ConvertFrom-Json).valid -eq $true
+        $reply = $c.UploadString("$s/api/agent/enroll-check", (@{ token = $Token } | ConvertTo-Json -Compress))
+        $ok = ($reply | ConvertFrom-Json).valid -eq $true
         break
       } catch { }
     }

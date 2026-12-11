@@ -5,7 +5,7 @@ import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
 
 /** Copies text, falling back to a hidden text box where the Clipboard API isn't allowed. */
-export async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string, near?: HTMLElement | null): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
@@ -20,7 +20,9 @@ export async function copyText(text: string): Promise<boolean> {
     ta.setAttribute("readonly", "");
     ta.style.position = "fixed";
     ta.style.opacity = "0";
-    document.body.appendChild(ta);
+    // Next to the button, so a dialog's focus trap doesn't stop the text box being selected.
+    (near?.parentElement ?? document.body).appendChild(ta);
+    ta.focus();
     ta.select();
     const ok = document.execCommand("copy");
     ta.remove();
@@ -41,9 +43,10 @@ export function CopyButton({ text, label = "Copy", className, size = "sm", varia
         size={size}
         variant={variant}
         className={className}
-        onClick={async () => {
+        onClick={async (e) => {
           clearTimeout(timer.current);
-          setState((await copyText(text)) ? "copied" : "failed");
+          const button = e.currentTarget;
+          setState((await copyText(text, button)) ? "copied" : "failed");
           timer.current = setTimeout(() => setState("idle"), 2500);
         }}
       >

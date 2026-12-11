@@ -2,6 +2,9 @@ SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and r
 
 [Code signing policy](https://github.com/user-741/SentinelOS/blob/main/CODE_SIGNING.md)
 
+**Fixed in 0.7.5**
+- Installing the agent on a new PC works again, Copy buttons copy, and remote control connects.
+
 **What's new in 0.7.4**
 - **Built-in remote control:** see and control any Windows PC's screen inside SentinelOS, Home included, with nothing to install. The person at the PC always sees who is viewing and can stop sharing.
 - Updating no longer stops with "Error opening file for writing".

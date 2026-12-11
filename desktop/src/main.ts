@@ -53,6 +53,8 @@ let pgHandle: PgHandle | null = null;
 let server: ChildProcess | null = null;
 let prisma: PrismaClient | null = null;
 let serverUrl = "";
+/** The console's addresses on this computer. */
+const consoleOrigins = () => (serverUrl ? [serverUrl, serverUrl.replace("127.0.0.1", "localhost")] : []);
 let gateway: GatewayInfo | null = null;
 let portal: PortalInfo | null = null;
 let relay: Awaited<ReturnType<typeof startRemoteRelay>> | null = null;
@@ -162,7 +164,8 @@ function createWindow() {
     }
   });
   // Refuse every browser permission except copying text, and only for the local console.
-  const fromConsole = (origin: string) => !!serverUrl && origin.startsWith(serverUrl);
+  // The console can show as 127.0.0.1 or localhost (its own redirects use localhost): both are this app.
+  const fromConsole = (origin: string) => !!serverUrl && consoleOrigins().some((o) => origin === o || origin.startsWith(`${o}/`));
   win.webContents.session.setPermissionRequestHandler((wc, perm, cb) => cb(perm === "clipboard-sanitized-write" && fromConsole(wc.getURL())));
   win.webContents.session.setPermissionCheckHandler((_wc, perm, origin) => perm === "clipboard-sanitized-write" && fromConsole(origin));
   return win.loadFile(paths.splash);
@@ -192,7 +195,7 @@ async function boot() {
   }
   if (gateway) {
     try {
-      relay = await startRemoteRelay({ gateway: gateway.server, secret: remoteSecret, consoleOrigin: () => `http://127.0.0.1:${port}`, log });
+      relay = await startRemoteRelay({ gateway: gateway.server, secret: remoteSecret, consoleOrigins: () => [`http://127.0.0.1:${port}`, `http://localhost:${port}`], log });
     } catch (e) {
       log(`Remote control unavailable: ${String(e)}`);
     }

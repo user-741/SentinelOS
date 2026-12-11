@@ -17,7 +17,7 @@ const MAX_FRAME = 4 * 1024 * 1024;
 const MAX_INPUT = 1024;
 const VIEWER_PORTS = [47311, 47312, 47313, 47314, 47315];
 
-export async function startRemoteRelay(opts: { gateway: https.Server; secret: string; consoleOrigin: () => string; log: (m: string) => void }) {
+export async function startRemoteRelay(opts: { gateway: https.Server; secret: string; consoleOrigins: () => string[]; log: (m: string) => void }) {
   const sessions = new Map<string, Session>();
   const used = new Map<string, number>(); // pass nonce -> expiry, so each pass works once
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME, perMessageDeflate: false });
@@ -88,7 +88,7 @@ export async function startRemoteRelay(opts: { gateway: https.Server; secret: st
   local.on("upgrade", (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     if (url.pathname !== "/remote/viewer") return reject(socket, 404, "Not Found");
-    if (req.headers.origin !== opts.consoleOrigin()) return reject(socket, 403, "Forbidden");
+    if (!opts.consoleOrigins().includes(req.headers.origin ?? "")) return reject(socket, 403, "Forbidden");
     accept("viewer", url.searchParams.get("token") ?? undefined, req, socket, head);
   });
   let port = 0;

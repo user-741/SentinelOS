@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.5 (December 2026)
+
+Fixed
+- Installing the agent stopped with "Missing closing ')' in expression" since 0.7.2, because of a typo in install.ps1. Every PowerShell script, including every command, is now checked for this kind of mistake before each release.
+- Copy buttons didn't copy, and remote control couldn't connect: the console window runs at localhost, and the desktop app only trusted 127.0.0.1.
+
 ## 0.7.4 (December 2026)
 
 Added

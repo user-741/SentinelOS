@@ -74,8 +74,9 @@ async function main() {
   check("the viewer can't connect from another website", (await open(viewerUrl, { origin: "http://evil.example" })).refused === 403);
   const forged = viewerUrl.replace(/token=[^&]+/, "token=" + encodeURIComponent("eyJ4IjoxfQ.AAAA"));
   check("a forged pass is refused", (await open(forged, { origin: CONSOLE })).refused === 401);
-  const v = await open(viewerUrl, { origin: CONSOLE });
-  check("the technician's viewer connects from the console", !!v.ws);
+  // The console window itself runs at localhost (its redirects use it), so that is what the viewer sends.
+  const v = await open(viewerUrl, { origin: CONSOLE.replace("127.0.0.1", "localhost") });
+  check("the technician's viewer connects from the console window", !!v.ws);
   check("and waits for the PC", !!(await until(() => v.ws.inbox.find((m) => m.t === "relay" && m.state === "waiting"))));
   check("the same viewer pass can't be used twice", (await open(viewerUrl, { origin: CONSOLE })).refused === 401);
 
