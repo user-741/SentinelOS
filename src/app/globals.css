@@ -2,42 +2,103 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * SentinelOS design tokens. See docs/DESIGN.md.
+ * Light by default with warm neutrals; dark follows Windows or the choice in the top bar.
+ * One brand colour (Sentinel blue) for actions and links; status colours only mean status.
+ */
 @layer base {
   :root {
-    --background: 220 13% 7%;
-    --foreground: 210 20% 92%;
-    --surface: 220 13% 10%;
-    --surface-raised: 220 12% 13%;
-    --muted: 220 10% 16%;
-    --muted-foreground: 215 12% 58%;
-    --border: 220 10% 18%;
-    --input: 220 10% 20%;
-    --ring: 213 90% 60%;
-    --primary: 213 88% 58%;
-    --primary-foreground: 220 30% 8%;
-    --accent: 220 12% 17%;
-    --accent-foreground: 210 20% 92%;
-    --destructive: 0 72% 47%;
+    --background: 40 14% 97%;
+    --foreground: 220 20% 13%;
+    --surface: 40 25% 99.4%;
+    --surface-raised: 40 14% 95%;
+    --muted: 40 10% 92.5%;
+    --muted-foreground: 220 8% 38%;
+    --border: 40 9% 86%;
+    --input: 40 7% 78%;
+    --ring: 219 70% 46%;
+    --primary: 219 66% 40%;
+    --primary-foreground: 0 0% 100%;
+    --accent: 40 12% 93%;
+    --accent-foreground: 220 20% 13%;
+    --destructive: 3 66% 44%;
     --destructive-foreground: 0 0% 100%;
-    --ok: 152 60% 45%;
-    --warn: 38 92% 55%;
-    --crit: 0 84% 66%;
-    --maint: 265 60% 66%;
-    --radius: 0.5rem;
+    --ok: 152 58% 28%;
+    --warn: 30 94% 29%;
+    --crit: 3 66% 44%;
+    --maint: 215 14% 42%;
+    --nav: 218 52% 16%;
+    --nav-foreground: 216 25% 82%;
+    --nav-active: 218 42% 24%;
+    --signal: 38 87% 55%;
+    --chart-1: 219 66% 44%;
+    --chart-2: 170 52% 32%;
+    --chart-3: 32 92% 40%;
+    --chart-4: 215 14% 52%;
+    --chart-grid: 40 9% 89%;
+    --chart-axis: 220 8% 45%;
+    --radius: 0.375rem;
+  }
+
+  .dark {
+    --background: 220 16% 10%;
+    --foreground: 216 20% 90%;
+    --surface: 220 15% 12.5%;
+    --surface-raised: 220 14% 15%;
+    --muted: 220 12% 17%;
+    --muted-foreground: 216 10% 64%;
+    --border: 220 12% 21%;
+    --input: 220 10% 28%;
+    --ring: 219 80% 66%;
+    --primary: 219 82% 66%;
+    --primary-foreground: 220 30% 10%;
+    --accent: 220 13% 17%;
+    --accent-foreground: 216 20% 90%;
+    --destructive: 3 70% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --ok: 150 48% 52%;
+    --warn: 36 88% 58%;
+    --crit: 3 78% 66%;
+    --maint: 215 14% 62%;
+    --nav: 220 18% 8%;
+    --nav-foreground: 216 16% 72%;
+    --nav-active: 220 14% 15%;
+    --chart-1: 219 82% 66%;
+    --chart-2: 170 45% 52%;
+    --chart-3: 36 88% 58%;
+    --chart-4: 215 12% 58%;
+    --chart-grid: 220 12% 18%;
+    --chart-axis: 216 10% 56%;
   }
 
   * {
     @apply border-border;
   }
   html {
+    color-scheme: light;
+  }
+  html.dark {
     color-scheme: dark;
   }
   body {
     @apply bg-background text-foreground antialiased;
-    font-feature-settings: "cv11", "ss01", "tnum";
+    font-size: 14px;
+    line-height: 1.5;
+    font-feature-settings: "tnum" 1;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.005em;
+  }
+  code,
+  kbd,
+  pre {
+    font-feature-settings: normal;
   }
   ::selection {
-    background: hsl(var(--primary) / 0.35);
+    background: hsl(var(--primary) / 0.22);
   }
 }
 
@@ -48,7 +109,7 @@
   [role="button"]:focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 3px;
   }
 }
 
@@ -69,6 +130,6 @@
   }
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: hsl(var(--muted)) transparent;
+    scrollbar-color: hsl(var(--input)) transparent;
   }
 }

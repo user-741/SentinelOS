@@ -8,8 +8,7 @@ import { relativeTime } from "@/lib/format";
 import type { PostureReport } from "@/lib/posture";
 import { activeThreats, agentProblems, protectionsOff, REMOTE_TOOLS, securityScore, THREAT_STATUS, unapprovedRemoteTools, unusualAdmins, type AgentHealth } from "@/lib/security";
 import { postureChecks } from "@/lib/posture";
-import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
-import { cn } from "@/lib/utils";
+import { SummaryStrip, Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
 import { ApprovedTools, ProtectTools, SecurityActions } from "./security-client";
 import { parseFixResult, RESULT_TEXT } from "@/lib/fix-result";
 import { enumLabel } from "@/lib/format";
@@ -80,15 +79,21 @@ export default async function SecurityPage() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-            <Stat label="Average security score" value={avg === null ? "-" : `${avg}%`} tone={avg === null ? undefined : avg >= 90 ? "ok" : avg >= 70 ? "warn" : "crit"} />
-            <Stat label="PCs with active threats" value={count((r) => r.threats.length > 0)} tone={count((r) => r.threats.length > 0) ? "crit" : "ok"} />
-            <Stat label="Protection turned off" value={count((r) => r.off.length > 0)} tone={count((r) => r.off.length > 0) ? "crit" : "ok"} />
-            <Stat label="Unapproved remote tools" value={count((r) => r.tools.length > 0)} tone={count((r) => r.tools.length > 0) ? "warn" : "ok"} />
-            <Stat label="Extra admin accounts" value={count((r) => r.admins.length > 0)} tone={count((r) => r.admins.length > 0) ? "warn" : "ok"} />
-            <Stat label="Missing security updates" value={count((r) => r.missingSec > 0)} tone={count((r) => r.missingSec > 0) ? "warn" : "ok"} />
-            <Stat label="Agents needing attention" value={count((r) => r.agent.length > 0)} tone={count((r) => r.agent.length > 0) ? "warn" : "ok"} />
-          </div>
+          <SummaryStrip
+            items={[
+              { label: "Average security score", value: avg === null ? "-" : `${avg}%`, tone: avg === null ? undefined : avg >= 90 ? undefined : avg >= 70 ? "warn" : "crit" },
+              ...(
+                [
+                  ["PCs with active threats", count((r) => r.threats.length > 0), "crit"],
+                  ["Protection turned off", count((r) => r.off.length > 0), "crit"],
+                  ["Unapproved remote tools", count((r) => r.tools.length > 0), "warn"],
+                  ["Extra admin accounts", count((r) => r.admins.length > 0), "warn"],
+                  ["Missing security updates", count((r) => r.missingSec > 0), "warn"],
+                  ["Agents needing attention", count((r) => r.agent.length > 0), "warn"],
+                ] as const
+              ).map(([label, v, tone]) => ({ label, value: v.toLocaleString("en-AU"), tone: v > 0 ? tone : undefined })),
+            ]}
+          />
 
           <Section title="Threats found by Microsoft Defender" empty="Defender hasn't found anything in the last 30 days that still needs attention." count={count((r) => r.threats.length > 0)}>
             <Table>
@@ -324,14 +329,5 @@ function DeviceLink({ id, name, tab }: { id: string; name: string; tab: string }
     <Link href={`/devices/${id}?tab=${tab}`} className="font-medium hover:text-primary">
       {name}
     </Link>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: number | string; tone?: "ok" | "warn" | "crit" }) {
-  return (
-    <Card className="p-4">
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className={cn("tabular mt-2 text-2xl font-semibold", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "crit" && "text-crit")}>{value}</div>
-    </Card>
   );
 }

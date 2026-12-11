@@ -1,7 +1,7 @@
 /* SentinelOS service worker.
  * Security rule: authenticated pages and API responses are NEVER cached, so no device or
  * audit data is left on disk. Only versioned static assets and the offline page are cached. */
-const VERSION = "sentinelos-v1";
+const VERSION = "sentinelos-v2";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon-512.png"];
 

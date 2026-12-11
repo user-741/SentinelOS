@@ -38,7 +38,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         actions={
           open ? (
             <div className="flex gap-2">
-              <Link href="/reports" className="inline-flex h-9 items-center rounded-md border px-3 text-sm hover:bg-accent">
+              <Link href="/reports" className="inline-flex h-8 items-center rounded-md border border-input bg-surface px-3 text-[13px] hover:bg-accent">
                 New report
               </Link>
               {canEdit && <DeleteReport id={open.id} name={open.name} />}

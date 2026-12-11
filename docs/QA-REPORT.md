@@ -1,3 +1,16 @@
+# QA report: SentinelOS 0.7.0
+
+Date: 11 December 2026. 0.7.0 changes the design, not the behaviour, and the agents are unchanged.
+
+| Test | Result |
+|---|---|
+| Unit tests | **217 passed**, 6 skipped |
+| All nine end-to-end suites (agent, two-step, features, 0.5, helpdesk with local email, Microsoft 365, AI, 0.6, Mac and Linux agent) | **362 checks passed**, no failures |
+| Accessibility scan (axe-core, WCAG 2.1 AA) of 16 console screens in the light and dark themes, sign-in, and three portal screens | **0 issues** after two contrast fixes |
+| Type check, ESLint, production build | Clean |
+
+---
+
 # QA report: SentinelOS 0.6.0
 
 Date: 10 December 2026. Tested on Linux, using the same code as the Windows build. The PowerShell parts of 0.6 (isolation, safe DNS, website and app blocking, the portal shortcut, VPN addresses) have not run on a real Windows PC yet; see "Not yet tested on Windows" below.

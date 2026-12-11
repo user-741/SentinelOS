@@ -3,6 +3,10 @@ import { prisma } from "@/lib/db";
 import { loadDeviceRows } from "@/lib/queries/devices";
 import type { EffectiveStatus } from "@/lib/device-status";
 import { postureSummary, type PostureReport } from "@/lib/posture";
+import { activeThreats, protectionsOff } from "@/lib/security";
+
+/** One line in "Needs attention": what's wrong, how many, and where to deal with it. */
+export type AttentionItem = { key: string; severity: "crit" | "warn" | "info"; count: number; title: string; detail: string; href: string; action: string };
 
 export type HistoryPoint = { t: string; cpu: number | null; memory: number | null; devices: number };
 
@@ -27,11 +31,12 @@ export async function fleetHistory(hours = 24): Promise<HistoryPoint[]> {
 }
 
 export async function dashboardData() {
-  const [rows, criticalAlerts, openTickets, postures, counts2, recentAlerts, recentActivity, recentChanges, history] = await Promise.all([
+  const now = new Date();
+  const [rows, criticalAlerts, openTickets, postures, counts2, recentAlerts, recentActivity, recentChanges, history, overdueTickets, unassignedTickets, isolated, remoteTools] = await Promise.all([
     loadDeviceRows(),
     prisma.alert.count({ where: { severity: "CRITICAL", status: { not: "RESOLVED" } } }),
     prisma.ticket.count({ where: { status: { notIn: ["RESOLVED", "CLOSED"] } } }),
-    prisma.device.findMany({ select: { posture: true } }),
+    prisma.device.findMany({ select: { posture: true, platform: true } }),
     Promise.all([prisma.user.count({ where: { isActive: true } }), prisma.employee.count({ where: { isActive: true } }), prisma.device.count({ where: { ownerId: { not: null } } })]),
     prisma.alert.findMany({
       orderBy: { detectedAt: "desc" },
@@ -41,6 +46,10 @@ export async function dashboardData() {
     prisma.auditLog.findMany({ orderBy: { occurredAt: "desc" }, take: 8 }),
     prisma.deviceChange.findMany({ orderBy: { detectedAt: "desc" }, take: 8, include: { device: { select: { id: true, hostname: true } } } }),
     fleetHistory(24),
+    prisma.ticket.count({ where: { status: { notIn: ["RESOLVED", "CLOSED"] }, slaPausedAt: null, OR: [{ resolveDueAt: { lt: now } }, { firstResponseAt: null, responseDueAt: { lt: now } }] } }),
+    prisma.ticket.count({ where: { status: { notIn: ["RESOLVED", "CLOSED"] }, assigneeId: null } }),
+    prisma.device.count({ where: { isolatedAt: { not: null } } }),
+    prisma.alert.count({ where: { type: "REMOTE_TOOL", status: { not: "RESOLVED" } } }),
   ]);
 
   const counts: Record<EffectiveStatus, number> = { ONLINE: 0, OFFLINE: 0, WARNING: 0, CRITICAL: 0, MAINTENANCE: 0 };
@@ -67,14 +76,40 @@ export async function dashboardData() {
     .sort((a, b) => b.peak - a.peak)
     .slice(0, 5);
 
+  let threats = 0;
+  let protectionOff = 0;
+  for (const p of postures) {
+    const r = p.posture as PostureReport | null;
+    if (activeThreats(r).length) threats++;
+    if (protectionsOff(r).length) protectionOff++;
+  }
+  const dayAgo = now.getTime() - 86_400_000;
+  const longOffline = rows.filter((r) => r.status === "OFFLINE" && (!r.lastSeenAt || r.lastSeenAt.getTime() < dayAgo)).length;
+  const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("en-AU")} ${n === 1 ? one : many}`;
+
+  // Ordered by how much it matters to someone starting their day. Empty lines are dropped.
+  const attention: AttentionItem[] = [
+    { key: "threats", severity: "crit" as const, count: threats, title: `Defender found a threat on ${plural(threats, "PC")}`, detail: "Microsoft Defender couldn't remove it by itself.", href: "/security", action: "Review threats" },
+    { key: "critical", severity: "crit" as const, count: criticalAlerts, title: `${plural(criticalAlerts, "critical alert")} open`, detail: "Disk nearly full, a stopped critical service or similar.", href: "/alerts", action: "Open alerts" },
+    { key: "overdue", severity: "warn" as const, count: overdueTickets, title: `${plural(overdueTickets, "ticket")} past ${overdueTickets === 1 ? "its" : "their"} deadline`, detail: "Waiting on a first reply or a fix beyond the SLA.", href: "/tickets?view=overdue", action: "Open tickets" },
+    { key: "isolated", severity: "warn" as const, count: isolated, title: `${plural(isolated, "PC")} cut off from the network`, detail: "Isolated until you release them.", href: "/security", action: "Review" },
+    { key: "protection", severity: "warn" as const, count: protectionOff, title: `Protection is off on ${plural(protectionOff, "PC")}`, detail: "Real-time antivirus or the firewall is turned off.", href: "/devices?compliance=at_risk", action: "Show PCs" },
+    { key: "remote", severity: "warn" as const, count: remoteTools, title: `${plural(remoteTools, "remote access tool")} nobody approved`, detail: "Tools like AnyDesk are often used in scams.", href: "/security", action: "Review" },
+    { key: "disk", severity: "warn" as const, count: storage.lowSpace, title: `${plural(storage.lowSpace, "PC")} under 10% free disk space`, detail: "Updates fail and apps slow down when disks fill up.", href: "/devices?sort=disk&dir=desc", action: "Show PCs" },
+    { key: "offline", severity: "info" as const, count: longOffline, title: `${plural(longOffline, "PC")} offline for more than a day`, detail: "Switched off, away, or the agent stopped.", href: "/devices?status=OFFLINE", action: "Show PCs" },
+    { key: "unassigned", severity: "info" as const, count: unassignedTickets, title: `${plural(unassignedTickets, "open ticket")} with nobody assigned`, detail: "Someone should pick these up.", href: "/tickets?view=unassigned", action: "Open tickets" },
+  ].filter((a) => a.count > 0);
+
   const lastCheckIn = rows.reduce<Date | null>((acc, r) => (r.lastSeenAt && (!acc || r.lastSeenAt > acc) ? r.lastSeenAt : acc), null);
 
   return {
-    generatedAt: new Date(),
+    generatedAt: now,
+    attention,
+    platforms: postures.reduce<Record<string, number>>((acc, d) => ((acc[d.platform] = (acc[d.platform] ?? 0) + 1), acc), {}),
     total: rows.length,
     online: rows.length - counts.OFFLINE,
     offline: counts.OFFLINE,
-    attention: counts.WARNING + counts.CRITICAL,
+    withIssues: counts.WARNING + counts.CRITICAL,
     stale: rows.filter((r) => r.freshness === "STALE").length,
     counts,
     criticalAlerts,

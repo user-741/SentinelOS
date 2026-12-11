@@ -51,7 +51,7 @@ export default async function SoftwarePage({ searchParams }: { searchParams: Pro
       />
       <SoftwareTabs current="/software" />
       <form className="mb-3">
-        <input name="q" defaultValue={q} placeholder="Search applications or publishers, e.g. Chrome" className="h-9 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm placeholder:text-muted-foreground" aria-label="Search software" />
+        <input name="q" defaultValue={q} placeholder="Search applications or publishers, e.g. Chrome" className="h-8 w-full max-w-md rounded-md border border-input bg-surface px-2.5 text-[13px] placeholder:text-muted-foreground" aria-label="Search software" />
       </form>
       <div className="grid gap-3 xl:grid-cols-[1fr_420px]">
         <Card>

@@ -42,6 +42,7 @@ const paths = {
   notices: path.join(resources, "THIRD_PARTY_NOTICES.md"),
   splash: path.join(here, "splash.html"),
   icon: path.join(here, "icon.png"),
+  tray: path.join(here, "tray.png"),
 };
 const dataDir = path.join(app.getPath("userData"), "data");
 const logDir = path.join(app.getPath("userData"), "logs");
@@ -110,7 +111,7 @@ function createWindow() {
     minHeight: 640,
     show: false,
     title: APP_NAME,
-    backgroundColor: "#0f1218",
+    backgroundColor: "#14243F",
     icon: fs.existsSync(paths.icon) ? paths.icon : undefined,
     autoHideMenuBar: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
@@ -325,7 +326,8 @@ function showWindow() {
 
 function createTray() {
   if (tray) return;
-  const img = nativeImage.createFromPath(paths.icon).resize({ width: 16, height: 16 });
+  // tray.png is drawn for 16 pixels; Electron uses tray@2x.png on high-DPI screens.
+  const img = nativeImage.createFromPath(paths.tray);
   tray = new Tray(img);
   tray.setToolTip("SentinelOS: monitoring your computers");
   tray.on("click", showWindow);
@@ -449,7 +451,7 @@ function buildMenu() {
               type: "info",
               title: "About SentinelOS",
               message: `SentinelOS ${app.getVersion()}`,
-              detail: `Endpoint monitoring and remote IT support for Windows computers.\n\nCopyright © 2026 Latif Naderi\nReleased under the MIT License.${gateway ? `\n\nAgents connect on port 47320.\nCertificate fingerprint:\n${gateway.fingerprint}` : ""}\n\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node.js ${process.versions.node}\nData folder: ${app.getPath("userData")}`,
+              detail: `IT monitoring and support for Windows, Mac and Linux computers.\n\nCopyright © 2026 Latif Naderi\nReleased under the MIT License.${gateway ? `\n\nAgents connect on port 47320.\nCertificate fingerprint:\n${gateway.fingerprint}` : ""}\n\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node.js ${process.versions.node}\nData folder: ${app.getPath("userData")}`,
               icon: fs.existsSync(paths.icon) ? paths.icon : undefined,
             }),
         },

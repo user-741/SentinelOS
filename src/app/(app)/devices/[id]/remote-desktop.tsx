@@ -81,7 +81,7 @@ export function RemoteDesktopButton({ deviceId, hostname, state, canEnable }: { 
               {state.choices.length > 1 ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="rdp-addr">Connect over</Label>
-                  <select id="rdp-addr" value={address} onChange={(e) => setAddress(e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2.5">
+                  <select id="rdp-addr" value={address} onChange={(e) => setAddress(e.target.value)} className="h-8 w-full rounded-md border border-input bg-surface px-2.5 text-[13px]">
                     {state.choices.map((c) => (
                       <option key={c.address} value={c.address}>
                         {c.label}

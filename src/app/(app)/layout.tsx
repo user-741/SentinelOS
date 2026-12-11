@@ -23,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar user={user} canEnroll={can(user.role, "enrollment:manage")} />
         <MobileNav role={user.role} />
-        <main id="main" tabIndex={-1} className="flex-1 px-4 py-6 focus:outline-none lg:px-8">{children}</main>
+        <main id="main" tabIndex={-1} className="flex-1 px-4 py-6 focus:outline-none lg:px-8 lg:py-7">{children}</main>
       </div>
     </div>
   );

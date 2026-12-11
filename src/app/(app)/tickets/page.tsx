@@ -58,7 +58,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
         </div>
         <form className="ml-auto">
           {view !== "open" && <input type="hidden" name="view" value={view} />}
-          <input name="q" defaultValue={q} placeholder="Search tickets or #number" className="h-9 w-64 rounded-md border border-input bg-background px-3 text-sm placeholder:text-muted-foreground" />
+          <input name="q" defaultValue={q} placeholder="Search tickets or #number" className="h-8 w-64 rounded-md border border-input bg-surface px-2.5 text-[13px] placeholder:text-muted-foreground" />
         </form>
       </div>
       <Card>

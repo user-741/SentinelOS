@@ -26,6 +26,8 @@ as `LICENSES.chromium.html` next to the program.
 | nodemailer | MIT-0 | Sending email notifications |
 | caniuse-lite | CC-BY-4.0 | Browser support data used by Next.js. Data by the Can I Use project (caniuse.com), licensed under CC BY 4.0 |
 | class-variance-authority, clsx, tailwind-merge | Apache-2.0 / MIT / MIT | Styling utilities |
+| IBM Plex Sans, IBM Plex Mono (via @fontsource) | SIL Open Font License 1.1 | Typefaces. Copyright 2017 and 2019 IBM Corp. The full licence ships as OFL-IBM-Plex.txt in the app's resources folder |
+| ImapFlow, mailparser | MIT | Reading the helpdesk mailbox |
 
 PostgreSQL License: Portions Copyright (c) 1996-2025, The PostgreSQL Global Development
 Group; Portions Copyright (c) 1994, The Regents of the University of California.

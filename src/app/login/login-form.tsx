@@ -66,7 +66,7 @@ export function LoginForm() {
 
   if (step === "code")
     return (
-      <form key={useRecovery ? "rc" : "code"} onSubmit={onCode} className="space-y-4 rounded-lg border bg-surface p-5">
+      <form key={useRecovery ? "rc" : "code"} onSubmit={onCode} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="code">{useRecovery ? "Recovery code" : "Code from your authenticator app"}</Label>
           <Input
@@ -102,7 +102,7 @@ export function LoginForm() {
     );
 
   return (
-    <form onSubmit={onPassword} className="space-y-4 rounded-lg border bg-surface p-5">
+    <form onSubmit={onPassword} className="space-y-4">
       <div className="space-y-1.5">
         <Label htmlFor="email">Email</Label>
         <Input id="email" name="email" type="email" autoComplete="username" required autoFocus defaultValue={creds.current.email} />

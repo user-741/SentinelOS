@@ -1,4 +1,4 @@
-import { LifeBuoy } from "lucide-react";
+import { Mark } from "@/components/brand";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -17,13 +17,14 @@ export default async function PortalLayout({ children }: { children: React.React
       </a>
       <header className="border-b bg-surface">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-2.5 px-4">
-          <LifeBuoy className="size-5 text-primary" aria-hidden />
-          <span className="font-semibold">{s?.portalTitle || "IT help"}</span>
+          <Mark tile className="size-6" />
+          <span className="text-[15px] font-semibold">{s?.portalTitle || "IT help"}</span>
         </div>
       </header>
       <main id="main" tabIndex={-1} className="mx-auto max-w-3xl px-4 py-6 focus:outline-none">
         {children}
       </main>
+      <footer className="mx-auto max-w-3xl px-4 pb-8 text-xs text-muted-foreground">Helpdesk by SentinelOS</footer>
     </div>
   );
 }

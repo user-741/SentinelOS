@@ -6,22 +6,23 @@
 <title>SentinelOS</title>
 <style>
   html,body{height:100%;margin:0}
-  body{display:grid;place-items:center;background:#0f1218;color:#e6e9ee;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
-  .c{text-align:center}
-  img{width:72px;height:72px}
-  h1{font-size:20px;font-weight:600;margin:18px 0 4px;letter-spacing:-.01em}
-  p{color:#8b93a1;font-size:13px;margin:0}
-  .bar{width:220px;height:3px;background:#1f242d;border-radius:3px;margin:22px auto 12px;overflow:hidden}
-  .bar i{display:block;width:40%;height:100%;background:#3b8cf0;border-radius:3px;animation:s 1.2s ease-in-out infinite}
-  @keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+  body{display:grid;place-items:center;background:#14243F;color:#fff;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+  .c{width:280px}
+  svg{width:56px;height:56px;display:block}
+  h1{font-size:20px;font-weight:600;margin:20px 0 2px}
+  p{color:#A9B4C6;font-size:12.5px;margin:0}
+  .bar{height:2px;background:rgba(255,255,255,.12);margin:26px 0 10px;overflow:hidden}
+  .bar i{display:block;width:30%;height:100%;background:#F0A429;animation:s 1.4s ease-in-out infinite}
+  @keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
   #status{min-height:18px}
+  @media (prefers-reduced-motion: reduce){.bar i{animation:none;width:100%;opacity:.5}}
 </style>
 </head>
 <body>
 <div class="c">
-  <img src="icon.png" alt="" />
+  <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14.5 30.5V14.5h16M49.5 33.5v16h-16" fill="none" stroke="#fff" stroke-width="7"/><rect x="26.5" y="26.5" width="11" height="11" fill="#F0A429"/></svg>
   <h1>SentinelOS</h1>
-  <p>Endpoint monitoring and remote IT support</p>
+  <p>IT monitoring and support</p>
   <div class="bar"><i></i></div>
   <p id="status">Starting…</p>
 </div>

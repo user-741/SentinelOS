@@ -12,10 +12,10 @@ export const DialogClose = D.Close;
 export function DialogContent({ className, title, description, children }: { className?: string; title: string; description?: string; children: React.ReactNode }) {
   return (
     <D.Portal>
-      <D.Overlay className="fixed inset-0 z-40 bg-black/60" />
+      <D.Overlay className="fixed inset-0 z-40 bg-[hsl(220_30%_8%/0.45)]" />
       <D.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-surface p-5 shadow-2xl focus:outline-none",
+          "fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-surface p-5 shadow-[0_12px_40px_-12px_hsl(220_30%_8%/0.35)] focus:outline-none",
           className
         )}
       >

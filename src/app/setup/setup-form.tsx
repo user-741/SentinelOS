@@ -31,7 +31,7 @@ export function SetupForm({ rules }: { rules: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-lg border bg-surface p-5">
+    <form onSubmit={submit} className="space-y-4">
       <div className="space-y-1.5">
         <Label htmlFor="name">Your name</Label>
         <Input id="name" name="name" required maxLength={120} autoFocus autoComplete="name" />

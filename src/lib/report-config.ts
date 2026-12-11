@@ -258,3 +258,14 @@ export function cellText(v: Row[string]): string {
   if (typeof v === "boolean") return v ? "Yes" : "No";
   return String(v);
 }
+
+const CHOICE_LABEL: Record<string, string> = { at_risk: "At risk", compliant: "Passing", unknown: "Not reported", windows: "Windows", macos: "Mac", linux: "Linux", HIGH_CPU: "High CPU", LOW_DISK: "Low disk", DNS: "DNS" };
+
+/** Readable text for a cell: choice codes like OFFLINE or at_risk become "Offline" and "At risk". */
+export function cellLabel(v: Row[string], type?: FieldType): string {
+  const t = cellText(v);
+  if (type !== "choice" || !t) return t;
+  if (CHOICE_LABEL[t]) return CHOICE_LABEL[t];
+  const s = t.replace(/_/g, " ").toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

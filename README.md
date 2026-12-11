@@ -1,8 +1,10 @@
+<img src="docs/screenshots/icon.png" alt="" width="64" height="64" />
+
 # SentinelOS
 
 Monitor and support the Windows computers you look after, from one desktop app. See each PC's health, security and software, get alerted when something goes wrong, run approved fixes remotely, and track the work in tickets. Macs and Linux computers can be added too.
 
-![Getting started](docs/screenshots/02-getting-started.png)
+![The SentinelOS overview: a list of what needs attention, ordered by urgency, next to the state of every computer](docs/screenshots/overview.png)
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Windows, Mac and Linux](https://img.shields.io/badge/agents-Windows%20%7C%20macOS%20%7C%20Linux-0078d4)
 
@@ -41,6 +43,19 @@ Monitor and support the Windows computers you look after, from one desktop app. 
 | **Two-step sign-in** | Optional sign-in codes from an authenticator app (Microsoft Authenticator, Google Authenticator, Authy and others), with 10 one-time recovery codes. Administrators can reset it for someone who lost their phone. |
 | **Backup** | Automatic backups every 6 hours (the last 7 are kept), plus back up and restore by hand from the File menu. An administrator who forgot their password can be reset from the Help menu on the computer that runs SentinelOS. |
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Devices](docs/screenshots/devices.png) | ![A device](docs/screenshots/device.png) |
+| Every computer, its status, security and use | One computer: health, history and everything about it |
+| ![Security](docs/screenshots/security.png) | ![A ticket](docs/screenshots/ticket.png) |
+| Threats, protection that's off, unapproved tools | Tickets with deadlines, replies and internal notes |
+| ![Dark theme](docs/screenshots/overview-dark.png) | ![On a phone](docs/screenshots/phone.png) |
+| Dark theme follows Windows | Works on a phone or tablet |
+
+Screenshots show a test network of 14 computers.
+
 ## Get started
 
 1. **Install SentinelOS** on the computer you'll manage from: run `SentinelOS-Setup-x.y.z.exe` (from [Releases](https://github.com/user-741/SentinelOS/releases), or [build it](#building-from-source)). It installs for your Windows user, with no administrator rights needed, and runs its own private database.
@@ -51,7 +66,7 @@ Monitor and support the Windows computers you look after, from one desktop app. 
    - If Windows asks whether to allow SentinelOS on your network, choose **Allow**. Computers can't connect otherwise.
 4. **Keep it running.** Closing the window keeps SentinelOS in the system tray, so PCs keep checking in. Right-click the tray icon and tick **Start when I sign in** so it's always running.
 
-![Add device](docs/screenshots/03-add-device.png)
+![Adding a computer: one command to paste on the PC](docs/screenshots/add-device.png)
 
 The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 

@@ -33,7 +33,7 @@ vi.setFileVersion(ma, mi, pa, 0, 1033);
 vi.setProductVersion(ma, mi, pa, 0, 1033);
 vi.setStringValues({ lang: 1033, codepage: 1200 }, {
   ProductName: "SentinelOS",
-  FileDescription: "SentinelOS",
+  FileDescription: "SentinelOS IT monitoring and support",
   CompanyName: "Latif Naderi",
   LegalCopyright: "Copyright (c) 2026 Latif Naderi. MIT License.",
   OriginalFilename: "SentinelOS.exe",

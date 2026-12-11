@@ -16,20 +16,21 @@ import {
   YAxis,
 } from "recharts";
 
-const AXIS = { stroke: "hsl(215 12% 45%)", fontSize: 11, tickLine: false, axisLine: false } as const;
-const GRID = "hsl(220 10% 16%)";
+// Colours come from the theme tokens in globals.css, so charts follow light and dark mode.
+const AXIS = { stroke: "hsl(var(--chart-axis))", fontSize: 11, tickLine: false, axisLine: false } as const;
+const GRID = "hsl(var(--chart-grid))";
 const TOOLTIP = {
-  contentStyle: { background: "hsl(220 12% 13%)", border: "1px solid hsl(220 10% 20%)", borderRadius: 6, fontSize: 12 },
-  labelStyle: { color: "hsl(215 12% 65%)" },
+  contentStyle: { background: "hsl(var(--surface))", border: "1px solid hsl(var(--border))", borderRadius: 5, fontSize: 12, color: "hsl(var(--foreground))" },
+  labelStyle: { color: "hsl(var(--muted-foreground))" },
 };
 
-export const SERIES = { cpu: "hsl(213 88% 60%)", memory: "hsl(180 55% 48%)", disk: "hsl(38 92% 55%)", net: "hsl(265 60% 66%)" };
+export const SERIES = { cpu: "hsl(var(--chart-1))", memory: "hsl(var(--chart-2))", disk: "hsl(var(--chart-3))", net: "hsl(var(--chart-4))" };
 export const STATUS_COLORS: Record<string, string> = {
-  Online: "hsl(152 60% 45%)",
-  Warning: "hsl(38 92% 55%)",
-  Critical: "hsl(0 78% 58%)",
-  Maintenance: "hsl(265 60% 66%)",
-  Offline: "hsl(215 12% 40%)",
+  Online: "hsl(var(--ok))",
+  Warning: "hsl(var(--warn))",
+  Critical: "hsl(var(--crit))",
+  Maintenance: "hsl(var(--maint))",
+  Offline: "hsl(var(--chart-4))",
 };
 
 function timeTick(iso: string, spanHours: number) {
@@ -55,14 +56,6 @@ export function UtilisationChart({
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-        <defs>
-          {series.map((s) => (
-            <linearGradient key={s} id={`g-${s}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={SERIES[s]} stopOpacity={0.25} />
-              <stop offset="100%" stopColor={SERIES[s]} stopOpacity={0} />
-            </linearGradient>
-          ))}
-        </defs>
         <CartesianGrid stroke={GRID} vertical={false} />
         <XAxis dataKey="t" {...AXIS} tickFormatter={(v) => timeTick(v, spanHours)} minTickGap={40} />
         <YAxis {...AXIS} domain={[0, 100]} tickFormatter={(v) => `${v}%`} width={48} />
@@ -80,7 +73,7 @@ export function UtilisationChart({
             name={label[s]}
             stroke={SERIES[s]}
             strokeWidth={1.75}
-            fill={`url(#g-${s})`}
+            fill="none"
             connectNulls={false}
             isAnimationActive={false}
             dot={false}
@@ -115,8 +108,8 @@ export function HorizontalBars({ data, height = 200, colorBy }: { data: { name: 
         <CartesianGrid stroke={GRID} horizontal={false} />
         <XAxis type="number" {...AXIS} allowDecimals={false} />
         <YAxis type="category" dataKey="name" {...AXIS} width={140} />
-        <Tooltip {...TOOLTIP} cursor={{ fill: "hsl(220 10% 16% / 0.5)" }} formatter={(v) => [v, "Devices"]} />
-        <Bar dataKey="value" radius={[0, 4, 4, 0]} isAnimationActive={false} maxBarSize={22}>
+        <Tooltip {...TOOLTIP} cursor={{ fill: "hsl(var(--muted) / 0.6)" }} formatter={(v) => [v, "Devices"]} />
+        <Bar dataKey="value" radius={[0, 2, 2, 0]} isAnimationActive={false} maxBarSize={22}>
           {data.map((d) => (
             <Cell key={d.name} fill={colorBy?.[d.name] ?? SERIES.cpu} />
           ))}

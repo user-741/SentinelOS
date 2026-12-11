@@ -31,7 +31,7 @@ BrandingText "${APP} ${VERSION}"
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${APP}"
-VIAddVersionKey "FileDescription" "${APP} Setup"
+VIAddVersionKey "FileDescription" "${APP} ${VERSION} Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "CompanyName" "Latif Naderi"
@@ -40,6 +40,13 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Latif Naderi. MIT License."
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
 !define MUI_ABORTWARNING
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${__FILEDIR__}\welcome.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${__FILEDIR__}\welcome.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "${__FILEDIR__}\header.bmp"
+!define MUI_WELCOMEPAGE_TITLE "Install SentinelOS ${VERSION}"
+!define MUI_WELCOMEPAGE_TEXT "SentinelOS monitors the computers you look after and helps you fix them, from this PC.$\r$\n$\r$\nIt installs for your Windows user only and doesn't need administrator rights. Your data stays on this computer."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Open SentinelOS"
 

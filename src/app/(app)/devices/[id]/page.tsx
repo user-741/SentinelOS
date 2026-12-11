@@ -24,7 +24,7 @@ import { AlertActions } from "@/components/alert-actions";
 import { deviceHistory, getDevice, RANGES, type RangeKey } from "@/lib/queries/device-detail";
 import { formatBytes, formatDateTime, formatPercent, relativeTime, enumLabel } from "@/lib/format";
 import { idSchema } from "@/lib/validation";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Table, Td, Th } from "@/components/ui/primitives";
+import { SummaryStrip, buttonVariants, Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Table, Td, Th } from "@/components/ui/primitives";
 import { FreshnessTag, HealthScore, StatusBadge } from "@/components/status";
 import { NetworkChart, UtilisationChart } from "@/components/charts";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -122,7 +122,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
             <RemoteDesktopButton deviceId={id} hostname={device.hostname} state={rdpState(device, localNetworks())} canEnable={can(user.role, "commands:execute")} />
           )}
           {can(user.role, "commands:execute") && (
-            <Link href={tabHref("commands")} className="inline-flex h-9 items-center gap-2 rounded-md border bg-accent px-3 text-sm hover:bg-muted">
+            <Link href={tabHref("commands")} className={buttonVariants({ variant: "secondary" })}>
               <TerminalSquare className="size-4" /> Run command
             </Link>
           )}
@@ -139,7 +139,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
             key={k}
             href={tabHref(k)}
             className={cn(
-              "-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm transition-colors",
+              "-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-[13.5px] transition-colors",
               tab === k ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
@@ -151,12 +151,15 @@ export default async function DevicePage({ params, searchParams }: Props) {
       {tab === "overview" && (
         <div className="grid gap-3 xl:grid-cols-3">
           <div className="space-y-3 xl:col-span-2">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Mini label="Health score" value={<HealthScore score={health} />} />
-              <Mini label="CPU" value={status === "OFFLINE" ? "-" : formatPercent(latest?.cpuPercent)} />
-              <Mini label="Memory" value={status === "OFFLINE" ? "-" : formatPercent(latest?.memoryPercent)} />
-              <Mini label="Disk used" value={formatPercent(latest?.diskPercent)} sub={device.freeDiskBytes ? `${formatBytes(device.freeDiskBytes)} free` : undefined} />
-            </div>
+            <SummaryStrip
+              className="sm:grid-cols-4 lg:grid-cols-4"
+              items={[
+                { label: "Health score", value: <HealthScore score={health} /> },
+                { label: "CPU", value: status === "OFFLINE" ? "-" : formatPercent(latest?.cpuPercent) },
+                { label: "Memory", value: status === "OFFLINE" ? "-" : formatPercent(latest?.memoryPercent) },
+                { label: "Disk used", value: formatPercent(latest?.diskPercent), sub: device.freeDiskBytes ? `${formatBytes(device.freeDiskBytes)} free` : undefined },
+              ]}
+            />
             <Card>
               <CardHeader>
                 <CardTitle>CPU and memory · last 24 hours</CardTitle>
@@ -191,14 +194,14 @@ export default async function DevicePage({ params, searchParams }: Props) {
               <CardContent>
                 <Facts
                   rows={[
-                    ["Device ID", <span key="id" className="font-mono text-xs">{device.id}</span>],
-                    ["Agent ID", <span key="aid" className="font-mono text-xs">{device.agentDeviceId}</span>],
                     ["Owner", device.owner ? `${device.owner.name} (${device.owner.department})` : "Unassigned"],
                     ["Group", device.group?.name ?? "None"],
-                    ["Agent version", device.agentVersion ?? "-"],
-                    ["Enrolled", formatDateTime(device.enrolledAt)],
                     ["Last check-in", formatDateTime(device.lastSeenAt)],
-                    ["Heartbeat interval", `${device.heartbeatIntervalSec}s`],
+                    ["Added", formatDateTime(device.enrolledAt)],
+                    ["Agent version", device.agentVersion ?? "-"],
+                    ["Check-in every", `${device.heartbeatIntervalSec} seconds`],
+                    ["Device ID", <span key="id" className="font-mono text-xs">{device.id}</span>],
+                    ["Agent ID", <span key="aid" className="font-mono text-xs">{device.agentDeviceId}</span>],
                   ]}
                 />
               </CardContent>
@@ -283,16 +286,6 @@ export default async function DevicePage({ params, searchParams }: Props) {
 }
 
 /* ---------- blocks ---------- */
-
-function Mini({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
-  return (
-    <Card className="p-4">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="tabular mt-1 text-xl font-semibold">{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
-    </Card>
-  );
-}
 
 function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
@@ -704,6 +697,8 @@ function AgentHealthCard({ health, version, lastSeenAt, offline, troubleshootHre
               Repair the agent
             </Link>
           </>
+        ) : !health ? (
+          <p className="text-xs text-muted-foreground">Run times, errors and self-repairs appear here after the agent&apos;s first full report, usually within a few minutes.</p>
         ) : null}
         {health && (
           <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">

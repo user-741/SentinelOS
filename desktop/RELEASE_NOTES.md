@@ -1,5 +1,9 @@
 SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and run it. It also monitors Macs and Linux computers.
 
+**What's new in 0.7.0**
+- A new look: light by default, dark when Windows is dark, and a proper SentinelOS icon for the app, taskbar, tray and installer.
+- The overview starts with what needs you today, most urgent first, with a link to fix each one.
+
 **What's new in 0.6.0**
 - **Staff portal:** staff raise and follow their own tickets on your network, from an invite link or a "Get IT help" desktop shortcut.
 - **Email to ticket:** emails to your helpdesk mailbox become tickets, and replies go on the right ticket. People get an email when their ticket is created, answered and resolved.

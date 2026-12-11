@@ -44,19 +44,19 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
     <div className="mx-auto max-w-[1500px]">
       <PageHeader title="Audit Logs" description="Append-only record of every privileged action: who, what, which device, when, and whether it succeeded." />
       <form className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <select name="action" aria-label="Filter by action" defaultValue={sp.action ?? ""} className="h-9 rounded-md border border-input bg-background px-2.5">
+        <select name="action" aria-label="Filter by action" defaultValue={sp.action ?? ""} className="h-8 rounded-md border border-input bg-surface px-2.5 text-[13px]">
           <option value="">All actions</option>
           {actions.map((a) => (
             <option key={a.action}>{a.action}</option>
           ))}
         </select>
-        <input name="actor" defaultValue={sp.actor ?? ""} placeholder="Actor email" className="h-9 w-56 rounded-md border border-input bg-background px-3 placeholder:text-muted-foreground" />
-        <select name="result" aria-label="Filter by result" defaultValue={sp.result ?? ""} className="h-9 rounded-md border border-input bg-background px-2.5">
+        <input name="actor" defaultValue={sp.actor ?? ""} placeholder="Actor email" className="h-8 w-56 rounded-md border border-input bg-surface px-2.5 text-[13px] placeholder:text-muted-foreground" />
+        <select name="result" aria-label="Filter by result" defaultValue={sp.result ?? ""} className="h-8 rounded-md border border-input bg-surface px-2.5 text-[13px]">
           <option value="">Any result</option>
           <option value="success">Succeeded</option>
           <option value="failed">Failed</option>
         </select>
-        <button className="h-9 rounded-md border px-3 hover:bg-accent">Filter</button>
+        <button className="h-8 rounded-md border border-input bg-surface px-3 text-[13px] hover:bg-accent">Filter</button>
         <span className="ml-auto text-xs text-muted-foreground">{total} entries</span>
       </form>
       <Card>

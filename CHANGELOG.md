@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0 (December 2026)
+
+Changed
+- New look throughout: a light theme by default with a dark theme that follows Windows (switch in the top bar), IBM Plex type, a navy sidebar with grouped navigation, and calmer tables, panels and controls. See docs/DESIGN.md.
+- The overview now opens with "Needs attention": threats, critical alerts, late tickets, isolated PCs, protection that's off, unapproved remote tools, full disks, long-offline PCs and unassigned tickets, most urgent first, each with a link to deal with it.
+- Figures on the Security, Updates and device pages sit in one summary strip instead of separate cards.
+- Reports show readable values ("Offline", "At risk") instead of codes, in previews and CSV files.
+- The device summary leads with the owner and last check-in.
+
+Added
+- The SentinelOS mark: a new app icon, taskbar and tray icons drawn for small sizes, web app icons, a branded start-up screen and branded installer pages.
+- New README screenshots.
+
+Fixed
+- Two contrast problems found by the accessibility scan (amber badges and the sign-in panel).
+
 ## 0.6.0 (December 2026)
 
 Added

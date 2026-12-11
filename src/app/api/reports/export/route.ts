@@ -3,7 +3,7 @@ import { handler, HttpError } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { clientIp, requirePermission } from "@/lib/auth/session";
 import { csvResponse, toCsv } from "@/lib/csv";
-import { cellText, reportConfigSchema, type ReportConfig } from "@/lib/report-config";
+import { cellLabel, reportConfigSchema, type ReportConfig } from "@/lib/report-config";
 import { runReport } from "@/lib/reports";
 
 /**
@@ -38,7 +38,7 @@ export const GET = handler(async (req: Request) => {
     return csvResponse(file, toCsv([label, "Count"], r.groups.map((g) => [g.value, g.count])));
   }
   const fields = config.columns.map((k) => r.def.fields.find((f) => f.key === k)!);
-  return csvResponse(file, toCsv(fields.map((f) => f.label), r.rows.map((row) => config.columns.map((k) => cellText(row[k])))));
+  return csvResponse(file, toCsv(fields.map((f) => f.label), r.rows.map((row) => config.columns.map((k) => cellLabel(row[k], r.def.fields.find((f) => f.key === k)?.type)))));
 });
 // Saved-report links are GETs so they can be opened or scheduled; nothing here changes data.
 export const dynamic = "force-dynamic";

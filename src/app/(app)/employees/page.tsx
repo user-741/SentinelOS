@@ -33,12 +33,12 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
           name="q"
           defaultValue={q}
           placeholder="Search name, email or department"
-          className="h-9 w-72 rounded-md border border-input bg-background px-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-8 w-72 rounded-md border border-input bg-surface px-2.5 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         <label className="flex items-center gap-2 text-muted-foreground">
           <input type="checkbox" name="inactive" value="1" defaultChecked={showInactive} className="accent-[hsl(var(--primary))]" /> Include inactive
         </label>
-        <button className="h-9 rounded-md border px-3 hover:bg-accent">Apply</button>
+        <button className="h-8 rounded-md border border-input bg-surface px-3 text-[13px] hover:bg-accent">Apply</button>
       </form>
       <Card>
         {employees.length === 0 ? (

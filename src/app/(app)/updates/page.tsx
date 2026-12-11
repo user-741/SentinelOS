@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { enumLabel, formatDateTime, relativeTime } from "@/lib/format";
-import { Badge, Card, CardHeader, CardTitle, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
+import { SummaryStrip, Badge, Card, CardHeader, CardTitle, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { UpdateActions } from "./update-actions";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -91,13 +91,16 @@ export default async function UpdatesPage({ searchParams }: { searchParams: Prom
         actions={rows.some((r) => r.busy) ? <AutoRefresh seconds={15} generatedAt={new Date().toISOString()} /> : undefined}
         description="See which PCs are missing updates, then install them. Checks and installs run in the background on each PC and can take a while; this page updates as results arrive."
       />
-      <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Stat label="Up to date" value={stats.upToDate} tone="ok" />
-        <Stat label="Missing security updates" value={stats.secPcs} tone={stats.secPcs ? "crit" : undefined} sub={stats.secTotal ? `${stats.secTotal} updates in total` : undefined} />
-        <Stat label="Waiting for a restart" value={stats.restart} tone={stats.restart ? "warn" : undefined} />
-        <Stat label="Never checked" value={stats.never} />
-        <Stat label="PCs with an agent" value={rows.length} />
-      </div>
+      <SummaryStrip
+        className="mb-4"
+        items={[
+          { label: "Up to date", value: stats.upToDate.toLocaleString("en-AU") },
+          { label: "Missing security updates", value: stats.secPcs.toLocaleString("en-AU"), tone: stats.secPcs ? "crit" : undefined, sub: stats.secTotal ? `${stats.secTotal.toLocaleString("en-AU")} updates in total` : undefined },
+          { label: "Waiting for a restart", value: stats.restart.toLocaleString("en-AU"), tone: stats.restart ? "warn" : undefined },
+          { label: "Never checked", value: stats.never.toLocaleString("en-AU") },
+          { label: "PCs with an agent", value: rows.length.toLocaleString("en-AU") },
+        ]}
+      />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
       <div className="flex flex-wrap rounded-md border bg-surface p-0.5 text-sm">
@@ -109,7 +112,7 @@ export default async function UpdatesPage({ searchParams }: { searchParams: Prom
       </div>
         <form>
           {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
-          <input name="q" defaultValue={q} placeholder="Search PCs" aria-label="Search PCs" className="h-9 w-56 rounded-md border border-input bg-background px-3 text-sm placeholder:text-muted-foreground" />
+          <input name="q" defaultValue={q} placeholder="Search PCs" aria-label="Search PCs" className="h-8 w-56 rounded-md border border-input bg-surface px-2.5 text-[13px] placeholder:text-muted-foreground" />
         </form>
       </div>
 
@@ -224,15 +227,5 @@ export default async function UpdatesPage({ searchParams }: { searchParams: Prom
         </Card>
       </div>
     </div>
-  );
-}
-
-function Stat({ label, value, tone, sub }: { label: string; value: number; tone?: "ok" | "warn" | "crit"; sub?: string }) {
-  return (
-    <Card className="p-4">
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className={cn("tabular mt-2 text-2xl font-semibold", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "crit" && "text-crit")}>{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
-    </Card>
   );
 }

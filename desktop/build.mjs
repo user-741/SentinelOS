@@ -32,6 +32,7 @@ cp(pgsql, path.join(stage, "pgsql"));
 cp(path.join(root, "prisma", "migrations"), path.join(stage, "migrations"));
 fs.copyFileSync(path.join(root, "LICENSE"), path.join(stage, "LICENSE.txt"));
 fs.copyFileSync(path.join(root, "THIRD_PARTY_NOTICES.md"), path.join(stage, "THIRD_PARTY_NOTICES.md"));
+fs.copyFileSync(path.join(root, "node_modules", "@fontsource", "ibm-plex-sans", "LICENSE"), path.join(stage, "OFL-IBM-Plex.txt"));
 
 console.log("Bundling the main process…");
 await build({
