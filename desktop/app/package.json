@@ -1,8 +1,8 @@
 {
   "name": "sentinelos",
   "productName": "SentinelOS",
-  "version": "0.6.0",
-  "description": "Endpoint monitoring and remote IT support for Windows fleets",
+  "version": "0.7.0",
+  "description": "IT monitoring and support for Windows, Mac and Linux computers",
   "author": {
     "name": "Latif Naderi"
   },
