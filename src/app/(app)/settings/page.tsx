@@ -6,7 +6,7 @@ import { env } from "@/lib/env";
 import { formatDateTime, relativeTime, enumLabel } from "@/lib/format";
 import { PASSWORD_RULES } from "@/lib/auth/password";
 import { Badge, Card, CardContent, CardHeader, CardTitle, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
-import { AlertRulesForm, ApiTokens, ChangePasswordForm, NewUserButton, NotificationSettings, TwoStepCard, UpdateCheckToggle, UserRowActions } from "./settings-client";
+import { AgentProtectionToggle, AlertRulesForm, ApiTokens, ChangePasswordForm, NewUserButton, NotificationSettings, TwoStepCard, UpdateCheckToggle, UserRowActions } from "./settings-client";
 import { updateStatus } from "@/lib/update-check";
 import { APP_VERSION } from "@/lib/version";
 import { decryptSecret } from "@/lib/auth/totp";
@@ -19,6 +19,8 @@ import { getM365, M365_PERMISSIONS } from "@/lib/m365";
 import { M365Settings } from "./m365-settings";
 import { AiSettings } from "./ai-settings";
 import { getAi } from "@/lib/ai";
+import { protectionEnabled } from "@/lib/agent-protection";
+import { ALERT_DEFAULTS } from "@/lib/alerts";
 
 export const metadata = { title: "Settings" };
 
@@ -34,7 +36,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     : [];
   const cfg = env();
   const endpoint = agentEndpoint();
-  const rules = can(me.role, "alerts:configure") ? await prisma.alertRule.findMany({ orderBy: { type: "asc" } }) : [];
+  const saved = can(me.role, "alerts:configure") ? await prisma.alertRule.findMany({ orderBy: { type: "asc" } }) : [];
+  // Alert types added after the rules were first saved get their defaults.
+  const rules = saved.length ? [...saved, ...Object.entries(ALERT_DEFAULTS).filter(([t]) => !saved.some((r) => r.type === t)).map(([type, d]) => ({ type, ...d }))] : saved;
+  const protectOn = await protectionEnabled();
   const canNotify = can(me.role, "notifications:manage");
   const update = await updateStatus(true).catch(() => null);
   const tokens = can(me.role, "reports:export")
@@ -235,6 +240,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </>
           ) : (
             <p className="text-muted-foreground">Device enrollment is not configured on this server. Set SENTINEL_AGENT_URLS to the HTTPS address agents should use.</p>
+          )}
+          {can(me.role, "settings:manage") && (
+            <div className="border-t pt-3">
+              <AgentProtectionToggle enabled={protectOn} />
+            </div>
           )}
           <dl className="grid gap-x-8 gap-y-2 pt-2 sm:grid-cols-2">
             <Row k="Session lifetime" v={`${cfg.SESSION_TTL_HOURS} hours`} />

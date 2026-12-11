@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2 (December 2026)
+
+Added
+- Agent protection for Windows PCs, on by default (Settings, Device connections). Administrators on the PC can't change, stop or delete the agent's files and scheduled tasks. Anything they manage to change is put back within minutes and raises a critical "Someone tried to stop or remove SentinelOS" alert, which stays open until you deal with it.
+- Each PC has its own removal code (PC > Security > Agent protection). uninstall.ps1 asks for it when protection is on, and SentinelOS records the removal. Removing the PC in SentinelOS still always works.
+- If a protected PC stops checking in, the alert says the agent may have been removed by force.
+- The agent updates itself to 0.7.0 to add this.
+
 ## 0.7.1 (December 2026)
 
 Fixes found by testing on a real Windows 11 Home PC.

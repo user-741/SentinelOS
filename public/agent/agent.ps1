@@ -10,12 +10,15 @@
   - Files live in C:\ProgramData\SentinelOS\Agent and are readable by administrators only.
   - Talks only to the console it was installed from, over HTTPS with a pinned certificate.
   - Does not record the screen, read personal files, or collect passwords.
-  To remove it, run uninstall.ps1 in the same folder as administrator.
+  - With agent protection on (Settings in SentinelOS), administrators on this PC can't change,
+    stop or delete the agent's files and tasks, and attempts are reported to the console.
+  To remove it, remove the PC in SentinelOS, or run uninstall.ps1 in the same folder as
+  administrator (with protection on it asks for the PC's removal code).
 #>
-param([switch]$Enroll, [string]$Token, [switch]$Watchdog, [switch]$RegisterTasks)
+param([switch]$Enroll, [string]$Token, [switch]$Watchdog, [switch]$RegisterTasks, [switch]$Uninstall, [string]$Code, [string]$By)
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '0.6.0'
+$AgentVersion = '0.7.0'
 $Root = Join-Path $env:ProgramData 'SentinelOS\Agent'
 $ConfigFile = Join-Path $Root 'config.json'
 $CredFile = Join-Path $Root 'credential.bin'
@@ -24,6 +27,8 @@ $LogFile = Join-Path $Root 'agent.log'
 $TaskName = 'SentinelOS Agent'
 $WatchdogTask = 'SentinelOS Agent Watchdog'
 $RepairFile = Join-Path $Root 'repairs.json'
+$TamperFile = Join-Path $Root 'tamper.json'
+$ProtectFile = Join-Path $Root 'protect.json'
 
 function Write-Log([string]$Message) {
   try {
@@ -438,8 +443,8 @@ function Get-RecentRepairs {
 # and starts it if it hasn't run for longer than MaxIdleMinutes.
 function Repair-Task([string]$Name, [scriptblock]$Register, [int]$MaxIdleMinutes) {
   $t = Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue
-  if (-not $t) { & $Register; Add-Repair "Re-created the missing task '$Name'"; Start-ScheduledTask -TaskName $Name; return }
-  if ($t.State -eq 'Disabled') { Enable-ScheduledTask -TaskName $Name | Out-Null; Add-Repair "Re-enabled the disabled task '$Name'"; Start-ScheduledTask -TaskName $Name; return }
+  if (-not $t) { & $Register; Add-Repair "Re-created the missing task '$Name'"; Add-Tamper "The task '$Name' was deleted. It has been put back."; Set-TaskLock $Name; Start-ScheduledTask -TaskName $Name; return }
+  if ($t.State -eq 'Disabled') { Enable-ScheduledTask -TaskName $Name | Out-Null; Add-Repair "Re-enabled the disabled task '$Name'"; Add-Tamper "The task '$Name' was turned off. It has been turned back on."; Start-ScheduledTask -TaskName $Name; return }
   if ($MaxIdleMinutes -gt 0 -and $t.State -ne 'Running') {
     $info = Get-ScheduledTaskInfo -TaskName $Name -ErrorAction SilentlyContinue
     if ($info -and $info.LastRunTime -and $info.LastRunTime.Year -gt 2000 -and ((Get-Date) - $info.LastRunTime).TotalMinutes -gt $MaxIdleMinutes) {
@@ -447,6 +452,146 @@ function Repair-Task([string]$Name, [scriptblock]$Register, [int]$MaxIdleMinutes
       Add-Repair "Restarted '$Name', which hadn't run for $([int]((Get-Date) - $info.LastRunTime).TotalMinutes) minutes"
     }
   }
+}
+
+# --- Tamper protection -------------------------------------------------------------------------
+# With protection on: the agent's folders belong to SYSTEM and administrators can only read them,
+# and its scheduled tasks can only be changed by SYSTEM. An administrator can still get round this
+# on purpose (nothing short of a signed driver can stop that), so every change found is put back
+# and reported to the console. Removing the agent needs the PC's removal code, checked here as a
+# PBKDF2 hash in a file only SYSTEM can read.
+$LockedTaskSddl = 'D:P(A;;FA;;;SY)(A;;FRFX;;;BA)'
+$OpenTaskSddl = 'D:(A;;FA;;;SY)(A;;FA;;;BA)'
+
+function Add-Tamper([string]$What) {
+  Write-Log "Tamper: $What"
+  $list = @()
+  if (Test-Path $TamperFile) { try { $list = @(@(Get-Content $TamperFile -Raw | ConvertFrom-Json) | ForEach-Object { @{ at = [string]$_.at; what = [string]$_.what } }) } catch { } }
+  $list = @(@($list | Select-Object -Last 19) + @(@{ at = (Get-Date).ToUniversalTime().ToString('o'); what = $What }))
+  ConvertTo-Json -InputObject @($list) -Compress | Set-Content -Path $TamperFile -Encoding UTF8
+}
+
+function Get-PendingTamper {
+  if (-not (Test-Path $TamperFile)) { return @() }
+  try { return @(@(Get-Content $TamperFile -Raw | ConvertFrom-Json) | ForEach-Object { @{ at = [string]$_.at; what = [string]$_.what } }) } catch { return @() }
+}
+
+# Forgets the reports the console has received (keeps any added since).
+function Clear-PendingTamper($Sent) {
+  $sentAt = @($Sent | ForEach-Object { $_.at })
+  $left = @(Get-PendingTamper | Where-Object { $sentAt -notcontains $_.at })
+  if ($left.Count) { ConvertTo-Json -InputObject @($left) -Compress | Set-Content -Path $TamperFile -Encoding UTF8 } else { Remove-Item $TamperFile -Force -ErrorAction SilentlyContinue }
+}
+
+function Get-Protection {
+  if (-not (Test-Path $ProtectFile)) { return $null }
+  try { return Get-Content $ProtectFile -Raw | ConvertFrom-Json } catch { return $null }
+}
+
+function Save-Protection($p) {
+  ($p | ConvertTo-Json -Compress) | Set-Content -Path $ProtectFile -Encoding UTF8
+  & icacls.exe $ProtectFile /inheritance:r /grant:r '*S-1-5-18:F' /C /Q | Out-Null
+}
+
+function Get-TaskSddl([string]$Name) {
+  $svc = New-Object -ComObject Schedule.Service; $svc.Connect()
+  return [string]$svc.GetFolder('\').GetTask($Name).GetSecurityDescriptor(4)
+}
+
+function Set-TaskSddl([string]$Name, [string]$Sddl) {
+  $svc = New-Object -ComObject Schedule.Service; $svc.Connect()
+  $svc.GetFolder('\').GetTask($Name).SetSecurityDescriptor($Sddl, 0)
+}
+
+# Locks a task that was just re-created, if protection is on.
+function Set-TaskLock([string]$Name) {
+  $p = Get-Protection
+  if (-not $p -or -not $p.on) { return }
+  try { Set-TaskSddl $Name $LockedTaskSddl } catch { Write-Log "Could not lock the task '$Name': $($_.Exception.Message)" }
+}
+
+function Lock-Agent {
+  $parent = Split-Path $Root
+  foreach ($f in @($parent, $Root)) {
+    & icacls.exe $f /setowner '*S-1-5-18' /T /C /Q | Out-Null
+    & icacls.exe $f /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)RX' /C /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls could not lock $f (exit code $LASTEXITCODE)" }
+  }
+  foreach ($n in @($TaskName, $WatchdogTask)) { Set-TaskSddl $n $LockedTaskSddl }
+}
+
+function Unlock-Agent {
+  $parent = Split-Path $Root
+  & icacls.exe $parent /reset /C /Q | Out-Null
+  & icacls.exe $Root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /C /Q | Out-Null
+  foreach ($n in @($TaskName, $WatchdogTask)) { try { Set-TaskSddl $n $OpenTaskSddl } catch { } }
+}
+
+# What has been loosened since the agent was locked, as sentences. Empty when everything is in place.
+function Test-AgentLock {
+  $found = @()
+  $parent = Split-Path $Root
+  $loose = [Security.AccessControl.FileSystemRights]'Write, Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
+  foreach ($f in @($parent, $Root)) {
+    $acl = Get-Acl $f
+    $owner = Get-Safe { $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value } ''
+    if ($owner -ne 'S-1-5-18') { $found += "The owner of $f was changed" }
+    $open = @($acl.Access | Where-Object {
+        $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band $loose) -and
+        (Get-Safe { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } '') -ne 'S-1-5-18' })
+    if ($open.Count) { $found += "Someone gave $(@($open | ForEach-Object { [string]$_.IdentityReference } | Select-Object -Unique) -join ', ') permission to change $f" }
+  }
+  foreach ($n in @($TaskName, $WatchdogTask)) {
+    $sd = Get-Safe { Get-TaskSddl $n } $null
+    if ($null -ne $sd -and $sd -match '\(A;[^;]*;(FA|GA|GW|FW|0x1f01ff)[^)]*;;;(BA|BU|AU|WD)\)') { $found += "The permissions of the task '$n' were changed" }
+  }
+  return $found
+}
+
+# Applies the console's setting: { enabled, salt, hash, iterations }.
+function Sync-Protection($p) {
+  if ($null -eq $p) { return }
+  $current = Get-Protection
+  if ($p.enabled) {
+    $changed = -not $current -or -not $current.on -or $current.hash -ne [string]$p.hash
+    if ($changed) {
+      Save-Protection @{ on = $true; salt = [string]$p.salt; hash = [string]$p.hash; iterations = [int]$p.iterations; checkedAt = $null }
+      try { Lock-Agent; $State['protectionError'] = $null; Write-Log 'Agent protection is on' }
+      catch { $State['protectionError'] = [string]$_.Exception.Message; Write-Log "Agent protection failed: $($_.Exception.Message)" }
+      return
+    }
+    # Every five minutes, check nothing was loosened. A reinstall from SentinelOS unlocks on purpose.
+    if ($current.checkedAt -and ((Get-Date) - [datetime]$current.checkedAt).TotalMinutes -lt 5) { return }
+    $reinstalled = Join-Path $Root 'unlocked-by-install.txt'
+    $found = @(Test-AgentLock)
+    if (Test-Path $reinstalled) { Remove-Item $reinstalled -Force; $found = @() ; $relock = $true } else { $relock = $found.Count -gt 0 }
+    foreach ($f in $found) { Add-Tamper "$f. It has been put back." }
+    if ($relock -or $State['protectionError']) {
+      try { Lock-Agent; $State['protectionError'] = $null } catch { $State['protectionError'] = [string]$_.Exception.Message }
+    }
+    $current.checkedAt = (Get-Date).ToString('o')
+    Save-Protection $current
+  } elseif ($current -and $current.on) {
+    Unlock-Agent
+    Remove-Item $ProtectFile -Force -ErrorAction SilentlyContinue
+    $State['protectionError'] = $null
+    Write-Log 'Agent protection is off'
+  }
+}
+
+function Get-ProtectionHealth {
+  $p = Get-Protection
+  @{ on = [bool]($p -and $p.on); error = $(if ($State['protectionError']) { ([string]$State['protectionError']).Substring(0, [math]::Min(300, ([string]$State['protectionError']).Length)) } else { $null }) }
+}
+
+function Test-RemovalCode([string]$Value) {
+  $p = Get-Protection
+  if (-not $p -or -not $p.on -or -not $p.hash) { return $true }
+  $norm = ([string]$Value).ToUpperInvariant() -replace '[^A-Z0-9]', ''
+  if (-not $norm) { return $false }
+  $kdf = New-Object Security.Cryptography.Rfc2898DeriveBytes($norm, [Text.Encoding]::UTF8.GetBytes([string]$p.salt), [int]$p.iterations)
+  $hex = (($kdf.GetBytes(32) | ForEach-Object { $_.ToString('x2') }) -join '')
+  return $hex -eq [string]$p.hash
 }
 
 function Get-AgentHealth {
@@ -461,6 +606,7 @@ function Get-AgentHealth {
     repairs        = @(Get-RecentRepairs)
     psVersion      = [string]$PSVersionTable.PSVersion
     backgroundJobs = @(Get-ChildItem (Join-Path $Root 'jobs\bg') -Directory -ErrorAction SilentlyContinue).Count
+    protection     = (Get-ProtectionHealth)
     isolatedSince  = $(if (Test-Path $IsolationFile) { try { [string](Get-Content $IsolationFile -Raw | ConvertFrom-Json).since } catch { 'unknown' } } else { $null })
   }
 }
@@ -546,7 +692,7 @@ function Remove-Agent([string]$Reason) {
   try { Clear-Isolation 'the agent was removed' } catch { }
   try { Unregister-ScheduledTask -TaskName $WatchdogTask -Confirm:$false } catch { & schtasks.exe /Delete /TN $WatchdogTask /F 2>&1 | Out-Null }
   try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false } catch { & schtasks.exe /Delete /TN $TaskName /F 2>&1 | Out-Null }
-  Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c timeout /t 5 /nobreak >nul & rmdir /s /q `"$Root`"" -WindowStyle Hidden
+  Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c timeout /t 5 /nobreak >nul & rmdir /s /q `"$Root`" & rmdir `"$(Split-Path $Root)`"" -WindowStyle Hidden
 }
 
 function Update-Agent([string]$Latest) {
@@ -557,6 +703,7 @@ function Update-Agent([string]$Latest) {
     [void][scriptblock]::Create($code)
     if ($code -notmatch "AgentVersion = '$([regex]::Escape($Latest))'") { return }
     Set-Content -Path (Join-Path $Root 'agent.ps1') -Value $code -Encoding UTF8
+    try { $u = (New-Object Net.WebClient).DownloadString("$server/agent/uninstall.ps1"); [void][scriptblock]::Create($u); Set-Content -Path (Join-Path $Root 'uninstall.ps1') -Value $u -Encoding UTF8 } catch { Write-Log "Could not update uninstall.ps1: $($_.Exception.Message)" }
     Write-Log "Updated agent $AgentVersion -> $Latest"
   } catch { Write-Log "Agent update failed: $($_.Exception.Message)" }
 }
@@ -572,6 +719,23 @@ try {
   }
   if ($Watchdog) {
     Repair-Task $TaskName { Register-AgentTask } 15
+    exit 0
+  }
+  if ($Uninstall) {
+    # Run as SYSTEM by uninstall.ps1. Exit 0 removed, 5 wrong code, 6 too many wrong codes.
+    $who = if ($By) { ($By -replace '[^\w .\\-]', '').Substring(0, [math]::Min(80, ($By -replace '[^\w .\\-]', '').Length)) } else { 'someone' }
+    $fails = @(@($State['codeFails']) | Where-Object { $_ -and ([datetime]$_) -gt (Get-Date).AddHours(-1) })
+    if ($fails.Count -ge 5) { Add-Tamper "$who tried to remove the agent again after 5 wrong removal codes"; exit 6 }
+    if (-not (Test-RemovalCode $Code)) {
+      $State['codeFails'] = @($fails) + @((Get-Date).ToString('o')); Save-State
+      Add-Tamper "$who tried to remove the agent with a wrong removal code"
+      exit 5
+    }
+    try {
+      $credential = Unprotect-Text ([IO.File]::ReadAllBytes($CredFile))
+      [void](Send-Json '/api/agent/goodbye' @{ by = $who } $credential)
+    } catch { Write-Log "Could not tell SentinelOS the agent is being removed: $($_.Exception.Message)" }
+    Remove-Agent "removed on the PC by $who with the removal code"
     exit 0
   }
   if ($Enroll) {
@@ -599,7 +763,10 @@ try {
     $State['watchdogCheckedAt'] = (Get-Date).ToString('o')
   }
 
-  $body = @{ agentVersion = $AgentVersion; facts = (Get-Facts); metrics = (Get-Metrics); agentHealth = (Get-AgentHealth) }
+  $tamper = @(Get-PendingTamper)
+  $health = Get-AgentHealth
+  if ($tamper.Count) { $health.tamper = $tamper }
+  $body = @{ agentVersion = $AgentVersion; facts = (Get-Facts); metrics = (Get-Metrics); agentHealth = $health }
   $due = $true
   if ($State['inventoryAt']) { $due = ((Get-Date) - [datetime]$State['inventoryAt']).TotalHours -ge 1 }
   if ($due -or $State['inventoryWanted']) { $body.inventory = Get-Inventory; $body.posture = Get-Posture }
@@ -609,10 +776,12 @@ try {
   if ($r.Status -eq 401) { Write-Log 'Credential rejected. Reinstall the agent from SentinelOS (Add device).'; exit 1 }
   if ($r.Status -ne 200) { throw "Check-in failed: HTTP $($r.Status)" }
 
+  if ($tamper.Count) { Clear-PendingTamper $tamper }
   if ($body.inventory) { $State['inventoryAt'] = (Get-Date).ToString('o'); $State['inventoryWanted'] = $false }
   elseif ($r.Body.inventoryWanted) { $State['inventoryWanted'] = $true }
   Save-State
   try { Sync-Portal $r.Body.portal } catch { Write-Log "Get IT help setup failed: $($_.Exception.Message)" }
+  try { Sync-Protection $r.Body.protection } catch { Write-Log "Agent protection check failed: $($_.Exception.Message)" }
   try { Update-Servers $r.Body.servers } catch { Write-Log "Could not update console addresses: $($_.Exception.Message)" }
   Update-BackgroundJobs $credential
   if ($r.Body.pendingJobs -gt 0) { Invoke-Jobs $credential }

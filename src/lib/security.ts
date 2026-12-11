@@ -95,6 +95,11 @@ export type AgentHealth = {
   psVersion?: string | null;
   backgroundJobs?: number | null;
   isolatedSince?: string | null;
+  protection?: { on?: boolean | null; error?: string | null };
+  tamper?: { at: Date; what: string }[];
+  /** Set by the console when the agent was removed on the PC with its removal code. */
+  removedAt?: string;
+  removedBy?: string;
 };
 
 /** Plain-English problems with an agent, or [] if it's healthy. */

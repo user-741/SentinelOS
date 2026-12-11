@@ -8,6 +8,7 @@ import { AGENT_VERSION, agentEndpoint } from "@/lib/agent-config";
 import { SHELL_AGENT_VERSION } from "@/lib/agent-version";
 import { clientIp } from "@/lib/auth/session";
 import { portalUrl } from "@/lib/tickets";
+import { protectionEnabled, protectionFor } from "@/lib/agent-protection";
 
 /** Periodic agent check-in: facts, metrics, optional inventory and security posture. */
 export const POST = handler(async (req: Request) => {
@@ -16,9 +17,10 @@ export const POST = handler(async (req: Request) => {
   const body = await parseJson(req, checkinSchema);
   const from = (await clientIp())?.replace(/^::ffff:/, "") ?? null;
   await recordCheckin(device, body.agentVersion, body.facts, body.metrics, body.inventory, body.posture, body.agentHealth as never, from && /^\d{1,3}(\.\d{1,3}){3}$/.test(from) ? from : null);
-  const [pendingJobs, helpdesk] = await Promise.all([
+  const [pendingJobs, helpdesk, protectOn] = await Promise.all([
     prisma.commandExecution.count({ where: { deviceId: device.id, status: "QUEUED" } }),
     prisma.appSetting.findUnique({ where: { key: "helpdesk" } }),
+    protectionEnabled(),
   ]);
   const shortcut = (helpdesk?.value as { staffShortcut?: boolean } | undefined)?.staffShortcut === true;
   const url = portalUrl();
@@ -30,6 +32,8 @@ export const POST = handler(async (req: Request) => {
     // "Get IT help": trust the desktop app's portal certificate and add a shortcut, or remove both.
     // The console's current addresses (new IP, VPN). The agent adds them to its list; the pin stays the same.
     servers: agentEndpoint()?.urls ?? [],
+    // Agent protection (Windows): lock the agent, and the hash it checks a removal code against.
+    protection: await protectionFor({ ...device, platform: body.facts.platform ?? device.platform }, protectOn),
     portal: shortcut && url ? { enabled: true, url, cert: process.env.SENTINEL_PORTAL_CERT || null } : { enabled: false },
     // Ask for a full inventory every hour (it feeds the change timeline), or immediately if we have none yet.
     inventoryWanted:

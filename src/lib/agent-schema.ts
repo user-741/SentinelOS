@@ -114,6 +114,10 @@ export const checkinSchema = z.object({
       repairs: arr(z.object({ at: z.coerce.date(), what: str(300) }), 20).optional(),
       psVersion: optStr(40),
       backgroundJobs: optNum,
+      /** Agent protection (Windows): whether it's on, and why locking failed if it did. */
+      protection: z.object({ on: tri, error: optStr(400) }).partial().optional(),
+      /** Tampering the agent found and undid since the last check-in. */
+      tamper: arr(z.object({ at: z.coerce.date(), what: str(300) }), 20).optional(),
       /** Set while the PC is isolated: when it started (or "unknown"). */
       isolatedSince: z.preprocess((v) => (v === "" ? null : v), z.string().max(40).nullable().optional()),
     })

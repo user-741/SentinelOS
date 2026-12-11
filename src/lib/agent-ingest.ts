@@ -8,6 +8,7 @@ import type { PostureReport } from "@/lib/posture";
 import type { AgentHealth } from "@/lib/security";
 import { CRITICAL_SERVICES, mapServiceState, parseInstallDate, type Inventory } from "@/lib/agent-schema";
 import type { z } from "zod";
+import { audit } from "@/lib/audit";
 import type { factsSchema, metricsSchema } from "@/lib/agent-schema";
 
 type Facts = z.infer<typeof factsSchema>;
@@ -111,7 +112,11 @@ export async function recordCheckin(device: KnownDevice, agentVersion: string, f
     agentVersion,
     appNames: inventory?.applications?.map((a) => a.name),
     approvedTools: approved,
+    tamper: agentHealth?.tamper,
   });
+  if (agentHealth?.tamper?.length)
+    for (const t of agentHealth.tamper)
+      await audit({ actorEmail: "agent", action: "agent.tamper", targetType: "Device", targetId: device.id, deviceId: device.id, success: false, details: { hostname: facts.hostname, what: t.what, at: t.at } });
 }
 
 /**

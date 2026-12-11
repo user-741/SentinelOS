@@ -22,7 +22,7 @@ const body = z
   .object({
     rules: z.array(
       z.object({
-        type: z.enum(["HIGH_CPU", "HIGH_MEMORY", "LOW_DISK", "DEVICE_OFFLINE", "SERVICE_STOPPED", "DEFENDER_THREAT", "SECURITY_OFF", "AGENT_PROBLEM", "REMOTE_TOOL"]),
+        type: z.enum(["HIGH_CPU", "HIGH_MEMORY", "LOW_DISK", "DEVICE_OFFLINE", "SERVICE_STOPPED", "DEFENDER_THREAT", "SECURITY_OFF", "AGENT_PROBLEM", "REMOTE_TOOL", "TAMPER"]),
         enabled: z.boolean(),
         threshold: z.coerce.number(),
         durationSec: z.coerce.number().int().min(0).max(3600),

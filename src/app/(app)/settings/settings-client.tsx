@@ -167,6 +167,7 @@ const RULE_TEXT: Record<string, { label: string; unit: string; duration: boolean
   SECURITY_OFF: { label: "Antivirus or firewall turned off", unit: "", duration: false },
   AGENT_PROBLEM: { label: "Agent needs attention", unit: "", duration: false },
   REMOTE_TOOL: { label: "Unapproved remote-access tool installed", unit: "", duration: false },
+  TAMPER: { label: "Someone tried to stop or remove the agent", unit: "", duration: false },
 };
 
 export function AlertRulesForm({ rules }: { rules: Rule[] }) {
@@ -601,6 +602,35 @@ export function UpdateCheckToggle({ enabled }: { enabled: boolean }) {
         }}
       />
       Check for new versions (asks GitHub once every few hours; nothing about your PCs is sent)
+    </label>
+  );
+}
+
+export function AgentProtectionToggle({ enabled }: { enabled: boolean }) {
+  const { refresh } = useRefresh();
+  const [busy, setBusy] = useState(false);
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        type="checkbox"
+        className="mt-1"
+        checked={enabled}
+        disabled={busy}
+        onChange={async (e) => {
+          const on = e.target.checked;
+          if (!on && !(await confirmDialog("Turn off agent protection?\nAdministrators on your Windows PCs will be able to stop or remove the agent without a removal code, and SentinelOS won't put things back.", { action: "Turn off" }))) return;
+          setBusy(true);
+          await apiRequest("/api/settings/agent-protection", "PUT", { enabled: on });
+          await refresh();
+          setBusy(false);
+        }}
+      />
+      <span>
+        Protect the agent on Windows PCs
+        <span className="block text-xs text-muted-foreground">
+          People can&apos;t stop, change or remove the agent, even as administrators. Anything they try is undone and raises an alert. To remove it on a PC, use the PC&apos;s removal code, or remove the PC here.
+        </span>
+      </span>
     </label>
   );
 }

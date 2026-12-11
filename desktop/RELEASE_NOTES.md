@@ -1,5 +1,14 @@
 SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and run it. It also monitors Macs and Linux computers.
 
+**What's new in 0.7.2**
+- **Agent protection:** people on a PC can't stop or remove the SentinelOS agent, even as administrators, without the PC's removal code. Attempts are undone and you get an alert.
+
+**Fixed in 0.7.1** (found by testing on a real Windows 11 Home PC)
+- Isolating a PC now really blocks its internet access, and says so if another firewall gets in the way.
+- Website blocking now works in Chrome, Edge, Brave and Firefox.
+- Remote Desktop commands aren't offered for Windows Home, and errors from scripts are short and readable.
+- Activity and the audit log are readable, and the app shows its real version number.
+
 **What's new in 0.7.0**
 - A new look: light by default, dark when Windows is dark, and a proper SentinelOS icon for the app, taskbar, tray and installer.
 - The overview starts with what needs you today, most urgent first, with a link to fix each one.

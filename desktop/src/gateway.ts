@@ -16,7 +16,7 @@ import path from "node:path";
 import selfsigned from "selfsigned";
 
 export const GATEWAY_PORT = 47320;
-const ALLOWED = [/^\/api\/agent\/(enroll|checkin|jobs|shell-jobs)$/, /^\/api\/agent\/jobs\/[a-z0-9]{20,40}$/, /^\/agent\/(agent|install|uninstall)\.(ps1|sh)$/];
+const ALLOWED = [/^\/api\/agent\/(enroll|enroll-check|checkin|goodbye|jobs|shell-jobs)$/, /^\/api\/agent\/jobs\/[a-z0-9]{20,40}$/, /^\/agent\/(agent|install|uninstall)\.(ps1|sh)$/];
 const MAX_BODY = 4 * 1024 * 1024;
 
 export type GatewayInfo = { urls: string[]; fingerprint: string; pubkey: string; stop: () => Promise<void> };

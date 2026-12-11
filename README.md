@@ -84,7 +84,9 @@ It does **not** record the screen or keystrokes, read personal files, look at br
 
 **Requirements:** Windows 10, Windows 11 or Windows Server 2016 or later. PowerShell must not be locked down by policy (Constrained Language Mode or an `AllSigned` execution policy set by Group Policy).
 
-**Removing it:** remove the device in SentinelOS and the agent uninstalls itself at its next check-in. You can also run `C:\ProgramData\SentinelOS\Agent\uninstall.ps1` as administrator.
+**Removing it:** remove the device in SentinelOS and the agent uninstalls itself at its next check-in. You can also run `C:\ProgramData\SentinelOS\Agent\uninstall.ps1` as administrator. With agent protection on (the default), it asks for the PC's removal code, which administrators find on the PC's Security tab.
+
+**Agent protection:** people who aren't administrators can never stop or remove the agent. With protection on, administrators on the PC can't either: the agent's folder and scheduled tasks can only be changed by Windows itself (SYSTEM), every change found is undone and raises an alert, and removing it on the PC needs the removal code. An administrator who is set on it can still get round this, as with any agent that doesn't install a signed kernel driver. If that happens the PC stops checking in and you get an alert. The best protection is to give staff standard accounts; the Security tab lists who is an administrator on each PC.
 
 **Mac and Linux:** in Add device, choose **Mac or Linux** and paste the command into Terminal. It needs `sudo`, plus curl, awk, sed and openssl, which every supported system has. The agent is a bash script in `/var/lib/sentinelos` (Linux, run every minute by a systemd timer or cron) or `/Library/Application Support/SentinelOS` (Mac, a launchd daemon). Like the Windows agent it only trusts your console's own key. Security checks, Remote Desktop, isolation, app blocking and Windows updates are Windows only for now.
 
@@ -107,6 +109,7 @@ It does **not** record the screen or keystrokes, read personal files, look at br
 | Staff portal | Served on its own HTTPS port (47330) that allows only the portal's pages and actions. Staff accounts can only see and reply to their own tickets, never internal notes, devices or the console. Invite links are single-use and expire after 7 days. |
 | Microsoft 365 and email | The app secret and mailbox password are encrypted like the other secrets. Microsoft 365 permissions are the minimum needed, blocking sign-in is administrator-only, and every action is recorded. |
 | AI assistant | Off by default. It sends the alert, PC or ticket details only to the Ollama address you set, warns if that address isn't on your network, never includes credentials, and can't run anything. |
+| Agent protection | Removal codes are random, different for each PC, encrypted in the database and stored on the PC only as a slow (PBKDF2) hash that only SYSTEM can read. Showing a code is administrator-only and recorded. Five wrong codes lock removal on that PC for an hour. A reinstall only unlocks the agent with a valid install command from SentinelOS. |
 | Isolation and blocking | Isolation keeps the connection to SentinelOS open and undoes itself if it would cut the PC off. App blocking refuses to touch PCs that already have AppLocker rules from someone else. |
 | Exports | CSV cells are protected against spreadsheet formula injection. |
 | Audit | Every privileged action is logged, and a failed audit write blocks the action. |
@@ -152,6 +155,7 @@ node tests/e2e/v5-e2e.mjs                  # 55 end-to-end checks of security, t
 node tests/e2e/helpdesk-e2e.mjs            # 65 checks of the staff portal, SLAs and email (IMAP_PORT etc. for email-to-ticket)
 node tests/e2e/m365-e2e.mjs                # 23 checks of Microsoft 365 against a fake Graph server
 node tests/e2e/v6-e2e.mjs                  # 29 checks of VPN access, isolation, protection and reports
+node tests/e2e/protection-e2e.mjs          # 22 checks of agent protection, tamper alerts and removal codes
 node tests/e2e/ai-e2e.mjs                  # 22 checks of the AI assistant against a fake Ollama server
 sudo node tests/e2e/linux-agent-e2e.mjs    # 23 checks that install the real Mac and Linux agent on this Linux computer
 ```

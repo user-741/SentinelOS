@@ -6,6 +6,9 @@ import { RemoteDesktopButton } from "./remote-desktop";
 import { rdpState } from "@/lib/rdp";
 import { localNetworks } from "@/lib/local-networks";
 import { IsolationControls } from "./isolation";
+import { AgentProtectionPanel } from "./agent-protection";
+import { protectionEnabled } from "@/lib/agent-protection";
+import { isNewer } from "@/lib/version-compare";
 import { AskAi } from "@/components/ask-ai";
 import { actionLabel, detailsText } from "@/lib/audit-format";
 import { getAi } from "@/lib/ai";
@@ -86,6 +89,10 @@ export default async function DevicePage({ params, searchParams }: Props) {
     : [[], []];
 
   const tabHref = (t: Tab, extra = "") => `/devices/${id}?tab=${t}${extra}`;
+  const agentHealth = (device.agentHealth ?? null) as AgentHealth | null;
+  const protectOn = await protectionEnabled();
+  const protectState =
+    device.platform !== "windows" ? "unsupported" : !protectOn ? "off" : agentHealth?.protection?.on ? (agentHealth.protection.error ? "error" : "on") : !device.agentVersion || isNewer("0.7.0", device.agentVersion) ? "old" : "pending";
   const aiOn = !!(await getAi())?.enabled;
   const pendingIsolation =
     (
@@ -266,6 +273,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
           <PostureTab posture={device.posture as PostureReport | null} reportedAt={device.postureAt} />
           <ThreatsAndAdmins posture={device.posture as PostureReport | null} />
           {!device.isolatedAt && device.platform === "windows" && <IsolationControls deviceId={id} hostname={device.hostname} isolatedSince={null} pending={pendingIsolation} canIsolate={can(user.role, "commands:destructive")} canRelease={can(user.role, "commands:execute")} />}
+          <AgentProtectionPanel deviceId={id} state={protectState} error={agentHealth?.protection?.error ?? null} removedAt={agentHealth?.removedAt ?? null} removedBy={agentHealth?.removedBy ?? null} canSeeCode={can(user.role, "devices:delete")} />
           <UpdatesSection id={id} scannedAt={device.updatesScannedAt} canRun={can(user.role, "commands:execute")} />
         </div>
       )}

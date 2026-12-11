@@ -14,6 +14,28 @@ $TaskName = 'SentinelOS Agent'
 
 function Say([string]$Text, [string]$Color = 'Gray') { Write-Host $Text -ForegroundColor $Color }
 
+# Runs a script as SYSTEM through a short-lived scheduled task and returns its exit code.
+# Needed when agent protection is on: then only SYSTEM can change the agent's files and tasks.
+function Invoke-AsSystem([string]$Script) {
+  $name = 'SentinelOS Agent Setup'
+  $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Script))
+  $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand $enc"
+  $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+  Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Force | Out-Null
+  try {
+    Start-ScheduledTask -TaskName $name
+    $deadline = (Get-Date).AddSeconds(120)
+    do { Start-Sleep -Milliseconds 500; $code = (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult } while (($code -eq 267011 -or $code -eq 267009) -and (Get-Date) -lt $deadline)
+    return $code
+  } finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue }
+}
+
+function Test-Writable([string]$Folder) {
+  if (-not (Test-Path $Folder)) { return $true }
+  $probe = Join-Path $Folder ".write-test-$PID"
+  try { Set-Content -Path $probe -Value 'x' -ErrorAction Stop; Remove-Item $probe -Force; return $true } catch { return $false }
+}
+
 try {
   $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
   if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -28,6 +50,30 @@ try {
   if ($Fingerprint) {
     [Net.ServicePointManager]::ServerCertificateValidationCallback = [scriptblock]::Create(
       "param(`$s,`$c,`$ch,`$e) ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash(`$c.GetRawCertData())) -replace '-') -eq '$Fingerprint'")
+  }
+
+  # The agent is protected on this PC: only reinstall with a valid install command from SentinelOS.
+  if (-not (Test-Writable $Root)) {
+    $ok = $false
+    foreach ($s in $Servers) {
+      try {
+        $c = New-Object Net.WebClient; $c.Headers['Content-Type'] = 'application/json'
+        $ok = (($c.UploadString("$s/api/agent/enroll-check", (@{ token = $Token } | ConvertTo-Json -Compress)) | ConvertFrom-Json).valid -eq $true
+        break
+      } catch { }
+    }
+    if (-not $ok) { throw 'The agent on this PC is protected, and this install command is not valid. Copy a new one from SentinelOS (Add device).' }
+    Say 'Unlocking the protected agent for the reinstall...' 'Cyan'
+    $unlock = @'
+$r = Join-Path $env:ProgramData 'SentinelOS\Agent'
+& icacls.exe (Split-Path $r) /reset /C /Q | Out-Null
+& icacls.exe $r /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /C /Q | Out-Null
+$svc = New-Object -ComObject Schedule.Service; $svc.Connect()
+foreach ($n in 'SentinelOS Agent', 'SentinelOS Agent Watchdog') { try { $svc.GetFolder('\').GetTask($n).SetSecurityDescriptor('D:(A;;FA;;;SY)(A;;FA;;;BA)', 0) } catch { } }
+Set-Content -Path (Join-Path $r 'unlocked-by-install.txt') -Value 'reinstall'
+exit 0
+'@
+    if ((Invoke-AsSystem $unlock) -ne 0 -or -not (Test-Writable $Root)) { throw 'Could not unlock the protected agent for the reinstall.' }
   }
 
   # Folder readable only by SYSTEM and Administrators (well-known SIDs work in every language).

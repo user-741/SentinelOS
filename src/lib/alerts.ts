@@ -19,6 +19,7 @@ const RECOMMEND: Record<string, string> = {
   SECURITY_OFF: "Something turned a security protection off. Turn it back on (Windows Security app) and check the PC's Changes tab for what changed first.",
   AGENT_PROBLEM: "Run Repair agent from the PC's Commands tab. If the PC is offline, reinstall the agent with Add device; it keeps its history.",
   REMOTE_TOOL: "Check with the user whether they installed it and why: scammers ask people to install these. Remove it, or approve it in Security Centre if your team uses it.",
+  TAMPER: "Someone on this PC tried to stop or remove SentinelOS, and the agent undid it. Find out who was signed in (the PC's Activity tab) and talk to them. If they don't need to be an administrator, make them a standard user.",
 };
 
 const DEFAULTS: Record<string, { threshold: number; durationSec: number; severity: AlertSeverity; enabled: boolean }> = {
@@ -31,7 +32,11 @@ const DEFAULTS: Record<string, { threshold: number; durationSec: number; severit
   SECURITY_OFF: { threshold: 1, durationSec: 0, severity: "CRITICAL", enabled: true },
   AGENT_PROBLEM: { threshold: 1, durationSec: 0, severity: "WARNING", enabled: true },
   REMOTE_TOOL: { threshold: 1, durationSec: 0, severity: "WARNING", enabled: true },
+  TAMPER: { threshold: 1, durationSec: 0, severity: "CRITICAL", enabled: true },
 };
+
+/** Alert types and their default settings, for the Settings page (rules saved before a type existed). */
+export const ALERT_DEFAULTS = DEFAULTS;
 
 let cache: { at: number; value: typeof DEFAULTS } | null = null;
 async function rules(db: Db) {
@@ -119,10 +124,10 @@ export async function evaluateSecurityAlerts(
   db: Db,
   deviceId: string,
   hostname: string,
-  input: { posture?: PostureReport; agentHealth?: AgentHealth; agentVersion?: string; appNames?: string[]; approvedTools?: string[] },
+  input: { posture?: PostureReport; agentHealth?: AgentHealth; agentVersion?: string; appNames?: string[]; approvedTools?: string[]; tamper?: { at: Date; what: string }[] },
 ) {
   const r = await rules(db);
-  const open = await db.alert.findMany({ where: { deviceId, status: { not: "RESOLVED" }, type: { in: ["DEFENDER_THREAT", "SECURITY_OFF", "AGENT_PROBLEM", "REMOTE_TOOL"] } }, select: { id: true, dedupeKey: true } });
+  const open = await db.alert.findMany({ where: { deviceId, status: { not: "RESOLVED" }, type: { in: ["DEFENDER_THREAT", "SECURITY_OFF", "AGENT_PROBLEM", "REMOTE_TOOL", "TAMPER"] } }, select: { id: true, dedupeKey: true } });
   const wants: Want[] = [];
   if (input.posture) {
     const threats = activeThreats(input.posture);
@@ -146,6 +151,11 @@ export async function evaluateSecurityAlerts(
     for (const t of tools) wants.push({ type: "REMOTE_TOOL", key: `${deviceId}:REMOTE_TOOL:${t.id}`, active: r.REMOTE_TOOL.enabled, severity: r.REMOTE_TOOL.severity, title: `${t.name} is installed on ${hostname}`, description: `Found "${t.app}". It isn't on your list of approved remote-access tools.` });
     for (const a of open) if (a.dedupeKey.startsWith(`${deviceId}:REMOTE_TOOL:`) && !wants.some((w) => w.key === a.dedupeKey)) wants.push({ type: "REMOTE_TOOL", key: a.dedupeKey, active: false, severity: "INFO", title: "", description: "" });
   }
+  // Tampering stays open until someone deals with it: it is never resolved automatically.
+  if (input.tamper?.length && r.TAMPER.enabled) {
+    const lines = input.tamper.map((t) => t.what);
+    wants.push({ type: "TAMPER", key: `${deviceId}:TAMPER`, active: true, severity: r.TAMPER.severity, title: `Someone tried to stop or remove SentinelOS on ${hostname}`, description: lines.join(" ").slice(0, 900) });
+  }
   await apply(db, deviceId, open, wants);
 }
 
@@ -153,14 +163,14 @@ export async function evaluateSecurityAlerts(
 export async function sweepOfflineDevices(db: Db) {
   const rule = (await rules(db)).DEVICE_OFFLINE;
   if (!rule.enabled) return;
-  const devices = await db.device.findMany({ where: { maintenanceMode: false, lastSeenAt: { not: null } }, select: { id: true, hostname: true, lastSeenAt: true, heartbeatIntervalSec: true } });
+  const devices = await db.device.findMany({ where: { maintenanceMode: false, lastSeenAt: { not: null } }, select: { id: true, hostname: true, lastSeenAt: true, heartbeatIntervalSec: true, agentHealth: true } });
   const now = Date.now();
   for (const d of devices) {
     const limitMs = Math.max(d.heartbeatIntervalSec * rule.threshold, 180) * 1000;
     const silentMs = now - d.lastSeenAt!.getTime();
     if (silentMs <= limitMs) continue;
     const open = await db.alert.findMany({ where: { deviceId: d.id, dedupeKey: `${d.id}:DEVICE_OFFLINE`, status: { not: "RESOLVED" } }, select: { id: true, dedupeKey: true } });
-    await apply(db, d.id, open, [{ type: "DEVICE_OFFLINE", key: `${d.id}:DEVICE_OFFLINE`, active: true, severity: rule.severity, title: `${d.hostname} stopped checking in`, description: `No check-in for ${Math.round(silentMs / 60000)} minutes.` }]);
+    await apply(db, d.id, open, [{ type: "DEVICE_OFFLINE", key: `${d.id}:DEVICE_OFFLINE`, active: true, severity: rule.severity, title: `${d.hostname} stopped checking in`, description: `No check-in for ${Math.round(silentMs / 60000)} minutes.${(d.agentHealth as { protection?: { on?: boolean } } | null)?.protection?.on ? " If the PC is switched on and connected, the agent may have been removed by force: agent protection was on." : ""}` }]);
   }
 }
 

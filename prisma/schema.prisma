@@ -196,6 +196,10 @@ model Device {
   updatesScannedAt DateTime?
   /// The agent's own health report (errors, run time, watchdog, repairs), sent every check-in.
   agentHealth      Json?
+  /// Code needed to remove the agent on the PC itself while agent protection is on (encrypted),
+  /// and its PBKDF2 hash, which the agent keeps to check the code without the console.
+  removalCode      String?
+  removalHash      String?
 
   @@index([status])
   @@index([lastSeenAt])
@@ -404,6 +408,7 @@ enum AlertType {
   AGENT_PROBLEM
   REMOTE_TOOL
   AGENT_SILENT
+  TAMPER
   NETWORK
   DNS
   OTHER

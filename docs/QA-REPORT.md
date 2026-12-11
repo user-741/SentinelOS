@@ -1,3 +1,18 @@
+# QA report: SentinelOS 0.7.2
+
+Date: 11 December 2026. Adds agent protection.
+
+| Test | Result |
+|---|---|
+| Unit tests | **227 passed**, 6 skipped |
+| All ten end-to-end suites, including the new agent protection suite (22 checks: lock setting and removal-code hash at check-in, the code shown to administrators and recorded, tamper reports raising an alert that stays open, turning protection off, Linux agents not asked to lock, the install-command check before a reinstall, removal on the PC with the code) | **384 checks passed**, no failures |
+| Accessibility scan of 16 console screens | **0 issues** |
+| Type check, ESLint, production build | Clean |
+
+The agent's locking (folder permissions, task permissions, putting changes back) is PowerShell that only runs on Windows. It has not yet run on a real PC. It will be checked on the Windows 11 Home test laptop once 0.7.2 is installed: as an administrator, try to delete the agent folder, disable or delete its tasks, and run uninstall.ps1 with a wrong and then the right code.
+
+---
+
 # QA report: SentinelOS 0.7.1
 
 Date: 11 December 2026. First test on a real Windows PC: a second laptop (Windows 11 Home, HP Laptop 15) enrolled in the 0.7.0 desktop app over the local network.

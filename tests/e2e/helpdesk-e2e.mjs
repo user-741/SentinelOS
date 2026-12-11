@@ -234,11 +234,11 @@ async function main() {
   const fingerprint = /\$fp='([A-F0-9]{64})'/.exec(tok.json.command)[1];
   const hostname = "HELP-PC-" + Math.floor(Math.random() * 9000 + 1000);
   const f = { hostname, osName: "Windows 11 Pro", osVersion: "24H2", osBuild: "26100", manufacturer: "Dell", model: "X", serialNumber: "H" + hostname, cpuModel: "i5", cpuCores: 4, totalRamBytes: 8e9, totalDiskBytes: 2e11, freeDiskBytes: 1e11, ipAddress: "192.168.1.70", macAddress: "00-15-5D-01-02-10", uptimeSec: 60 };
-  const cred = (await gatewayReq("POST", "/api/agent/enroll", { body: { token: etoken, agentId: crypto.randomUUID(), agentVersion: "0.6.0", facts: f }, fingerprint })).json.credential;
-  const ci = () => gatewayReq("POST", "/api/agent/checkin", { body: { agentVersion: "0.6.0", facts: f, metrics: { cpuPercent: 1, memoryPercent: 1, diskPercent: 1, processCount: 1 } }, credential: cred, fingerprint });
+  const cred = (await gatewayReq("POST", "/api/agent/enroll", { body: { token: etoken, agentId: crypto.randomUUID(), agentVersion: "0.7.0", facts: f }, fingerprint })).json.credential;
+  const ci = () => gatewayReq("POST", "/api/agent/checkin", { body: { agentVersion: "0.7.0", facts: f, metrics: { cpuPercent: 1, memoryPercent: 1, diskPercent: 1, processCount: 1 } }, credential: cred, fingerprint });
   const off = (await ci()).json;
   check("with the setting off, agents are told to remove the shortcut", off?.portal?.enabled === false);
-  check("agents are on the current script version, so they don't re-download it", off?.latestAgentVersion === "0.6.0");
+  check("agents are on the current script version, so they don't re-download it", off?.latestAgentVersion === "0.7.0");
   await consoleReq("PUT", "/api/settings/helpdesk", { portalTitle: "Acme IT help", emailRequesters: true, staffShortcut: true });
   const on = (await ci()).json;
   const pem = on?.portal?.cert ? Buffer.from(on.portal.cert, "base64").toString() : "";
