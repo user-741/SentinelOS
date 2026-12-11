@@ -8,6 +8,9 @@ Security
 - The browser tab title on a device page no longer looks up the device before checking who is signed in.
 - Code signing policy for the SignPath Foundation application.
 
+Fixed
+- Updating could stop with "Error opening file for writing" because the old version's database was still running. The installer now stops it cleanly first.
+
 ## 0.7.2 (December 2026)
 
 Added

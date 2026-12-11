@@ -67,6 +67,12 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Latif Naderi. MIT License."
   nsExec::Exec 'taskkill /IM ${EXE} /T'
   Sleep 4000
   nsExec::Exec 'taskkill /IM ${EXE} /T /F'
+  ; Its database can outlive it and keep files locked: stop it cleanly, then make sure nothing
+  ; run from this folder is still running. Only processes started from $INSTDIR are touched.
+  IfFileExists "$INSTDIR\resources\pgsql\bin\pg_ctl.exe" 0 +3
+    DetailPrint "Stopping the SentinelOS database..."
+    nsExec::Exec '"$INSTDIR\resources\pgsql\bin\pg_ctl.exe" stop -D "$APPDATA\SentinelOS\data\pgdata" -m fast -w -t 20'
+  nsExec::Exec `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = '$INSTDIR\'; Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1"`
   Sleep 1000
 !macroend
 
