@@ -2,8 +2,9 @@ SentinelOS for Windows (64-bit). Download **SentinelOS-Setup-*.exe** below and r
 
 [Code signing policy](https://github.com/user-741/SentinelOS/blob/main/CODE_SIGNING.md)
 
-**What's new in 0.8.0**
+**What's new in 0.8.1**
 - **Reach PCs on any network:** with your own free SentinelOS Relay, Windows PCs check in, run commands and take remote control from home, a hotel or 4G, with nothing to install. The relay only carries encrypted traffic. Set it up in Settings > Device connections.
+- **Remote Desktop through SentinelOS:** Windows Remote Desktop to Pro PCs works on any network too, with nothing opened on the PC.
 
 **What's new in 0.7.6**
 - **Commands start in seconds:** PCs no longer wait for their next check-in to pick up commands, scripts and remote control. Agents update themselves.

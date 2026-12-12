@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync, execFile } from "node:child_process";
+import net from "node:net";
 import WebSocket, { createWebSocketStream } from "ws";
 
 const CONSOLE = process.env.CONSOLE ?? "http://127.0.0.1:47310";
@@ -84,6 +85,7 @@ class P { static int Main(string[] a) {
     object[] r = SentinelOS.Tunnel.Request(relay, pin, a[3], a[4], h.ToArray(), a.Length > 6 ? Encoding.UTF8.GetBytes(a[6]) : null, 40000);
     Console.WriteLine(r[0]); Console.Write(Encoding.UTF8.GetString((byte[])r[1])); return 0;
   }
+  if (a[0] == "forward") { Console.WriteLine(SentinelForward.Run(a[4], relay, a[3], pin, int.Parse(a[5]), 1)); return 0; }
   var ws = new SentinelOS.WsStream(SentinelOS.Tunnel.Open(relay, pin, 20000, 0), "sentinelos-console", "/remote/agent", new[] { "Authorization: Bearer " + a[3] });
   byte[] hello = Encoding.UTF8.GetBytes("{\"t\":\"hello\",\"w\":1920,\"h\":1080,\"user\":\"sam\"}");
   ws.SendFrame(1, hello, 0, hello.Length);
@@ -95,7 +97,9 @@ let mono = null;
 function buildHarness() {
   if (!fs.existsSync("/usr/bin/mcs")) return;
   const ts = fs.readFileSync(path.join(ROOT, "prisma", "relay-tunnel.ts"), "utf8");
-  const cs = ts.slice(ts.indexOf("String.raw`") + 11, ts.lastIndexOf("`;"));
+  const fw = fs.readFileSync(path.join(ROOT, "prisma", "remote-forward.ts"), "utf8");
+  // The forwarder first: its using lines must come before the tunnel's namespace.
+  const cs = fw.slice(fw.indexOf("String.raw`") + 11, fw.indexOf("`;\n\nexport const REMOTE_FORWARD_CS")) + "\n" + ts.slice(ts.indexOf("String.raw`") + 11, ts.lastIndexOf("`;"));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "relay-e2e-"));
   fs.writeFileSync(path.join(dir, "t.cs"), cs);
   fs.writeFileSync(path.join(dir, "p.cs"), HARNESS);
@@ -187,6 +191,41 @@ async function main() {
     check("and controls its mouse", pc.ok && pc.out.includes('"x":0.5'), pc.out.slice(0, 80));
     v.close();
     await viaRelay(relayUrl, pin, "POST", `/api/agent/jobs/${job.id}`, { status: "SUCCEEDED", exitCode: 0, stdout: "The technician ended the session after 1 min." }, cred);
+  }
+
+  // Windows Remote Desktop to the away PC, through SentinelOS. A stand-in for the PC's Remote Desktop
+  // service answers on this computer; the PC side is the real forwarder code.
+  if (mono) {
+    const rdpService = net.createServer((s) => s.on("data", (d) => s.write(Buffer.from(d.toString("latin1").toUpperCase(), "latin1"))));
+    await new Promise((r) => rdpService.listen(0, "127.0.0.1", r));
+    const rdpPort = rdpService.address().port;
+    await viaRelay(relayUrl, pin, "POST", "/api/agent/checkin", { agentVersion: "0.8.2", facts, metrics, posture: { remoteDesktop: { enabled: true, nla: true, port: rdpPort } } }, cred);
+    const open = await fetch(CONSOLE + `/api/devices/${dev.id}/remote`, { method: "POST", headers: { "content-type": "application/json", cookie, origin: CONSOLE }, body: JSON.stringify({ reason: "Fixing the printer driver", address: "sentinelos" }) });
+    const rdp = await open.text();
+    const local = /full address:s:127\.0\.0\.1:(\d+)/.exec(rdp);
+    check("it gives a Remote Desktop file for a port on this computer", open.status === 200 && !!local && rdp.includes("authentication level:i:0"), `HTTP ${open.status} ${rdp.slice(0, 60)}`);
+    const job = ((await viaRelay(relayUrl, pin, "POST", "/api/agent/jobs", {}, cred)).json?.jobs ?? []).find((j) => j.name === "Remote Desktop session");
+    check("starting it is in the audit log, with the reason", (await req("GET", "/audit")).text.includes("through SentinelOS"));
+    check("the PC gets the signed Remote Desktop command with its own pass", !!job && job.parameters?.Port === String(rdpPort) && job.parameters?.Token?.length > 40);
+    check("the Remote Desktop command can't be run by hand", (await req("POST", `/api/devices/${dev.id}/commands`, { templateKey: "remote-desktop-session", parameters: { Token: "x".repeat(50) }, confirm: true })).status === 422);
+    // The PC is away: no direct address, relay only.
+    const pcSide = runMono(["forward", relayUrl, pin, job.parameters.Token, "", String(rdpPort)], 90000);
+    const t1 = Date.now();
+    const sock = net.connect(Number(local[1]), "127.0.0.1");
+    const echoed = await new Promise((resolve) => { let got = ""; sock.on("data", (d) => { got += d; if (got.length >= 11) resolve(got); }); sock.on("error", () => resolve("")); sock.write("hello world"); setTimeout(() => resolve(got), 20000); });
+    check("Remote Desktop Connection reaches the away PC's Remote Desktop service through the relay", echoed === "HELLO WORLD", `${echoed} in ${Date.now() - t1} ms`);
+    const big = crypto.randomBytes(400_000).toString("hex").slice(0, 600_000);
+    const t2 = Date.now();
+    const back = await new Promise((resolve) => { let got = ""; sock.removeAllListeners("data"); sock.on("data", (d) => { got += d; if (got.length >= big.length) resolve(got); }); sock.write(big); setTimeout(() => resolve(got), 20000); });
+    check("and carries a lot of data both ways", back === big.toUpperCase(), `${back.length} bytes back in ${Date.now() - t2} ms`);
+    check("a second connection to the same port is refused", await new Promise((resolve) => { const s2 = net.connect(Number(local[1]), "127.0.0.1"); s2.on("error", () => resolve(true)); s2.on("close", () => resolve(true)); s2.on("data", () => resolve(false)); setTimeout(() => resolve(false), 3000); }));
+    sock.end();
+    const pcResult = await pcSide;
+    check("closing Remote Desktop Connection ends the session on the PC", pcResult.ok && pcResult.out.includes("session ended"), pcResult.out.trim().slice(0, 80));
+    const reused = await new Promise((resolve) => { const ws = new WebSocket(`${GATEWAY.replace("https", "wss")}/remote/forward`, { rejectUnauthorized: false, headers: { authorization: `Bearer ${job.parameters.Token}` } }); ws.on("unexpected-response", (_q, r) => resolve(r.statusCode)); ws.on("open", () => resolve(200)); ws.on("error", () => resolve(0)); });
+    check("the PC's Remote Desktop pass can't be used again", reused === 401);
+    await viaRelay(relayUrl, pin, "POST", `/api/agent/jobs/${job.id}`, { status: "SUCCEEDED", exitCode: 0, stdout: pcResult.out }, cred);
+    rdpService.close();
   }
 
   // Turning the relay off.

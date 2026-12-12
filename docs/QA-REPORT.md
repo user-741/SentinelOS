@@ -1,14 +1,14 @@
-# QA report: SentinelOS 0.8.0
+# QA report: SentinelOS 0.8.1
 
-Date: 13 December 2026. Adds the SentinelOS Relay.
+Date: 13 December 2026. Adds the SentinelOS Relay and Remote Desktop through SentinelOS.
 
 | Test | Result |
 |---|---|
-| Unit tests, including the tunnel code compiling as C# 5 and staying the same in the agent and the remote control helper | **246 passed**, 6 skipped |
-| Relay end to end (23 checks) against the desktop app and a local relay: console connects within seconds, check-in, command delivery (45 ms), signed update download, command collection and remote control (screen byte for byte, mouse) all through the relay; console pages not reachable through it; a wrong certificate refused inside it; another computer can't take over the console's relay address; turning it off | **23 / 23 passed** |
+| Unit tests, including the tunnel and Remote Desktop code compiling as C# 5 and the tunnel staying the same in the agent and both helpers | **248 passed**, 6 skipped |
+| Relay end to end (32 checks) against the desktop app and a local relay: console connects within seconds, check-in, command delivery (45 ms), signed update download, command collection and remote control (screen byte for byte, mouse) all through the relay; console pages not reachable through it; a wrong certificate refused inside it; another computer can't take over the console's relay address; Remote Desktop through the relay to a stand-in Remote Desktop service (600 KB both ways, one connection per session, pass works once, session ends on the PC when closed); turning it off | **32 / 32 passed** |
 | The Windows agent's own tunnel code (compiled with mono) through the relay: check-in, waiting for commands, remote control, refusing a wrong certificate | Passed |
-| All 13 end-to-end suites | **462 checks passed**, no failures |
-| Accessibility scan of 16 console screens | **0 issues** |
+| All 13 end-to-end suites | **471 checks passed**, no failures |
+| Accessibility scan of 16 console screens, and the Remote access window | **0 issues** |
 
 The agent's PowerShell part has not run on a real Windows PC yet, and the relay has run locally but not on Cloudflare yet. Both will be checked with the test laptop once the relay is deployed.
 

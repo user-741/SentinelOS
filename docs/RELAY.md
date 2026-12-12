@@ -14,6 +14,8 @@ Inside the relay, the PC runs the same TLS connection it uses on your network, p
 - the relay stores nothing. Only your console can use its relay address, because the address comes from your console's key and the console proves it has that key each time it connects;
 - only the agent endpoints are reachable through it. Sign-in and the console's pages never are.
 
+Both remote control and Windows Remote Desktop work through the relay. Remote Desktop goes through SentinelOS on your network as well, so the PC never needs Remote Desktop opened to the network.
+
 Many remote access tools were breached through the vendor's own cloud servers. With SentinelOS there is no vendor server: the relay is yours, and even it can't see anything.
 
 ## Set it up (about 5 minutes, free)
@@ -27,6 +29,10 @@ You need a free Cloudflare account (no card) and Node.js on the computer you set
 5. In SentinelOS, go to **Settings > Device connections**, paste the address into **Relay address** and click **Save**. The status changes to **Connected** within a few seconds.
 
 PCs learn the relay at their next check-in, so set it up while they are still on your network.
+
+## Speed
+
+A PC that's away is about as quick as one in the office. Commands start within a second or two, because PCs keep a connection open to SentinelOS between check-ins. The relay adds the time to Cloudflare's nearest data centre and back, usually a few hundredths of a second in a city like Melbourne, which you won't notice for commands and barely notice in remote control or Remote Desktop. The real limit is the PC's own connection: on slow cafe Wi-Fi, remote control shows fewer updates a second, the same as it would with any remote tool.
 
 ## Limits
 

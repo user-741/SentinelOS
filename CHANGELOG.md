@@ -1,11 +1,17 @@
 # Changelog
 
+## 0.8.1 (December 2026)
+
+Includes everything in 0.8.0 (not released separately), plus Remote Desktop through SentinelOS and faster remote control. The Windows agent updates itself to 0.8.3.
+
 ## 0.8.0 (December 2026)
 
 Added
 - SentinelOS Relay: Windows PCs check in, run commands, update and take remote control from any network (home, a hotel, 4G, a customer's office), with nothing to install and no ports to open. It also works when the computer running SentinelOS moves. You run your own relay on Cloudflare's free plan with one click (relay/deploy-relay.cmd), then paste its address in Settings > Device connections. See docs/RELAY.md.
 - The relay only carries encrypted bytes: PCs run their usual TLS connection, pinned to the console's certificate, inside it. It can't read, change or fake anything, stores nothing, and only reaches the agent endpoints. Only your console can use its relay address, because it signs in with its own key.
-- PCs try the console directly first, then the relay, and check every 5 minutes whether they're back on a network where it answers directly. The Windows agent updates itself to 0.8.2 to add this.
+- Remote Desktop through SentinelOS: Windows' own Remote Desktop to Pro PCs now goes through SentinelOS (directly or through the relay), so it works on any network with nothing opened on the PC. The PC only passes data to its own Remote Desktop service, and Windows sign-in is still required.
+- Remote control is faster over slower or longer connections: the PC keeps two screen updates on the way instead of one.
+- PCs try the console directly first, then the relay, and check every 5 minutes whether they're back on a network where it answers directly. The Windows agent updates itself to add this.
 
 ## 0.7.6 (December 2026)
 

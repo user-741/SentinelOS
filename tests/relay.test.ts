@@ -6,6 +6,8 @@ import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { RELAY_TUNNEL_CS } from "../prisma/relay-tunnel";
 import { REMOTE_HELPER_CS } from "../prisma/remote-helper";
+import { REMOTE_FORWARD_CS } from "../prisma/remote-forward";
+import { rdpFile } from "../src/lib/rdp";
 import { agentRelayUrl, normaliseRelayUrl, relayIdFromPin } from "../src/lib/relay-url";
 import { relayIdOf } from "../desktop/src/relay-link";
 
@@ -30,6 +32,22 @@ describe("SentinelOS Relay", () => {
     const agent = fs.readFileSync(path.join(__dirname, "..", "public", "agent", "agent.ps1"), "utf8").replace(/\r/g, "");
     expect(agent).toContain(RELAY_TUNNEL_CS.replace(/\r/g, ""));
     expect(REMOTE_HELPER_CS).toContain(RELAY_TUNNEL_CS);
+    expect(REMOTE_FORWARD_CS).toContain(RELAY_TUNNEL_CS);
+  });
+
+  it("Remote Desktop through SentinelOS points at this computer and doesn't reconnect on its own", () => {
+    const f = rdpFile("127.0.0.1", 50123, { tunnel: true });
+    expect(f).toContain("full address:s:127.0.0.1:50123");
+    expect(f).toContain("autoreconnection enabled:i:0");
+    expect(f).toContain("prompt for credentials:i:1");
+    expect(rdpFile("10.0.0.5", 3389)).toContain("authentication level:i:2");
+  });
+
+  it.skipIf(!fs.existsSync("/usr/bin/mcs"))("the Remote Desktop forwarder compiles as C# 5", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fwd-"));
+    fs.writeFileSync(path.join(dir, "f.cs"), REMOTE_FORWARD_CS);
+    execFileSync("mcs", ["-langversion:5", "-target:library", `-out:${dir}/f.dll`, `${dir}/f.cs`], { encoding: "utf8" });
+    expect(fs.existsSync(path.join(dir, "f.dll"))).toBe(true);
   });
 
   it.skipIf(!fs.existsSync("/usr/bin/mcs"))("the tunnel compiles as C# 5, as on Windows PowerShell 5.1", () => {

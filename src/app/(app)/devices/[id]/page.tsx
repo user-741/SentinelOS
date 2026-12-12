@@ -134,6 +134,7 @@ export default async function DevicePage({ params, searchParams }: Props) {
               state={rdpState(device, localNetworks())}
               canEnable={can(user.role, "commands:execute")}
               remoteControl={device.platform === "windows"}
+              tunnel={!!process.env.SENTINEL_REMOTE_SECRET && !!process.env.SENTINEL_REMOTE_VIEWER_PORT}
             />
           )}
           {can(user.role, "commands:execute") && (

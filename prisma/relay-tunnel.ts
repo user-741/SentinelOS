@@ -388,6 +388,23 @@ namespace SentinelOS
             currentKey = null;
         }
 
+        // A WebSocket to the console at path (such as /remote/agent): straight to consoleUrl (https://host:port)
+        // when it answers, otherwise through the relay. TLS is pinned to the console either way.
+        public static WsStream Socket(string consoleUrl, string relayUrl, string pin, string path, string[] headers)
+        {
+            if (!string.IsNullOrEmpty(consoleUrl) && (string.IsNullOrEmpty(relayUrl) || Reachable(consoleUrl, 2000)))
+            {
+                try
+                {
+                    Uri u = new Uri(consoleUrl);
+                    return new WsStream(Direct(consoleUrl, pin, 15000, 0), u.Host + ":" + u.Port, path, headers);
+                }
+                catch { if (string.IsNullOrEmpty(relayUrl)) throw; }
+            }
+            if (string.IsNullOrEmpty(relayUrl)) throw new IOException("This PC has no way to reach SentinelOS");
+            return new WsStream(Open(relayUrl, pin, 20000, 0), "sentinelos-console", path, headers);
+        }
+
         // Quick check whether a direct console address answers, so PCs away from it go to the relay fast.
         public static bool Reachable(string url, int timeoutMs)
         {

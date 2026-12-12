@@ -6,7 +6,8 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-export type RemoteRole = "agent" | "viewer";
+/** agent and viewer: remote control. fwd-agent and fwd-local: Remote Desktop through SentinelOS. */
+export type RemoteRole = "agent" | "viewer" | "fwd-agent" | "fwd-local";
 export type RemotePass = { s: string; d: string; r: RemoteRole; e: number; n: string };
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString("base64url");

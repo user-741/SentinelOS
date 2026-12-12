@@ -8,6 +8,7 @@
  */
 import type { TemplateSeed } from "./command-templates";
 import { REMOTE_HELPER_CS } from "./remote-helper";
+import { REMOTE_FORWARD_CS } from "./remote-forward";
 
 const WU_SEARCH = "IsInstalled=0 and IsHidden=0 and Type='Software'";
 
@@ -323,6 +324,41 @@ exit 0`,
     risk: "DISRUPTIVE",
     timeoutSec: 3900,
     // Confirmed in its own dialog, which also asks for the reason.
+    requiresConfirmation: true,
+  },
+  {
+    key: "remote-desktop-session",
+    name: "Remote Desktop session",
+    description: "Lets a technician use Windows Remote Desktop to reach this PC through SentinelOS, on any network, with nothing opened to the network. Passes data only to this PC's own Remote Desktop service; Windows sign-in is still required. Started from Remote access, not run by hand.",
+    script: String.raw`param([Parameter(Mandatory = $true)][string]$Token, [string]$Port = '3389')
+$ErrorActionPreference = 'Stop'
+$ts = 'HKLM:\System\CurrentControlSet\Control\Terminal Server'
+if ((Get-ItemProperty -Path $ts -Name fDenyTSConnections).fDenyTSConnections -ne 0) { Write-Error -ErrorAction Continue -Message 'Remote Desktop is turned off on this PC. Run Turn on Remote Desktop first.'; exit 2 }
+$agentDir = Join-Path $env:ProgramData 'SentinelOS\Agent'
+$cfg = Get-Content (Join-Path $agentDir 'config.json') -Raw | ConvertFrom-Json
+$server = ''
+try { $server = [string](Get-Content (Join-Path $agentDir 'state.json') -Raw | ConvertFrom-Json).server } catch { }
+if (-not $server -or $server -notmatch '^https://') { $server = [string]@($cfg.servers)[0] }
+# Away from the console's network it goes through the SentinelOS Relay (TLS still pinned to the console).
+$relay = if ($cfg.relay) { [string]$cfg.relay } else { '' }
+$code = @'
+${REMOTE_FORWARD_CS}
+'@
+Add-Type -TypeDefinition $code
+try {
+  $result = [SentinelForward]::Run($server, $relay, $Token, [string]$cfg.fingerprint, [int]$Port, 60)
+} catch {
+  $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
+  Write-Error -ErrorAction Continue -Message ('Remote Desktop through SentinelOS stopped: ' + $e.Message); exit 1
+}
+$result
+exit 0`,
+    parameters: [
+      { name: "Token", type: "string", pattern: "^[A-Za-z0-9_.-]{40,600}$", required: true, description: "One-time pass for this session" },
+      { name: "Port", type: "string", pattern: "^[0-9]{1,5}$", required: false, description: "This PC's Remote Desktop port" },
+    ],
+    risk: "DISRUPTIVE",
+    timeoutSec: 3900,
     requiresConfirmation: true,
   },
   /* ---------- Remote Desktop ---------- */

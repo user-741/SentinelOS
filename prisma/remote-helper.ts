@@ -34,7 +34,10 @@ public static class SentinelRemote
     [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr extra; }
     [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr extra; }
 
-    static volatile bool acked = true;
+    // Frames sent but not yet shown by the viewer. Two at a time hides the round trip (through the
+    // relay too) without building a backlog on a slow connection.
+    static int inFlight;
+    const int MaxInFlight = 2;
     static volatile string endReason;
     static readonly Regex Field = new Regex("\"(\\w+)\"\\s*:\\s*(\"[^\"]*\"|-?[0-9.eE+-]+|true|false)");
     static readonly ImageCodecInfo Jpeg = Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.MimeType == "image/jpeg");
@@ -112,19 +115,9 @@ public static class SentinelRemote
 
     static SentinelOS.WsStream Connect(string url, string relay, string token, string pin)
     {
-        string[] auth = new[] { "Authorization: Bearer " + token };
-        if (!string.IsNullOrEmpty(url))
-        {
-            var u = new Uri(url);
-            string direct = "https://" + u.Host + ":" + u.Port;
-            if (string.IsNullOrEmpty(relay) || SentinelOS.Tunnel.Reachable(direct, 2000))
-            {
-                try { return new SentinelOS.WsStream(SentinelOS.Tunnel.Direct(direct, pin, 15000, 0), u.Host + ":" + u.Port, u.AbsolutePath, auth); }
-                catch { if (string.IsNullOrEmpty(relay)) throw; }
-            }
-        }
-        if (string.IsNullOrEmpty(relay)) throw new IOException("This PC has no way to reach SentinelOS");
-        return new SentinelOS.WsStream(SentinelOS.Tunnel.Open(relay, pin, 20000, 0), "sentinelos-console", "/remote/agent", auth);
+        string direct = "";
+        if (!string.IsNullOrEmpty(url)) { var u = new Uri(url); direct = "https://" + u.Host + ":" + u.Port; }
+        return SentinelOS.Tunnel.Socket(direct, relay, pin, "/remote/agent", new[] { "Authorization: Bearer " + token });
     }
 
     static string Session(string url, string relay, string token, string pin, CancellationToken ct)
@@ -151,8 +144,7 @@ public static class SentinelRemote
             {
                 while (!ct.IsCancellationRequested && open && endReason == null)
                 {
-                    // One frame in flight at a time, so a slow connection gets fewer frames, not a backlog.
-                    if (!acked && (DateTime.UtcNow - lastSent).TotalSeconds < 10) { Thread.Sleep(15); continue; }
+                    if (Thread.VolatileRead(ref inFlight) >= MaxInFlight && (DateTime.UtcNow - lastSent).TotalSeconds < 10) { Thread.Sleep(10); continue; }
                     byte[] jpg;
                     try { jpg = Capture(screen); lockedNoted = false; }
                     catch (Win32Exception)
@@ -163,12 +155,15 @@ public static class SentinelRemote
                     }
                     if (last == null || !Same(jpg, last) || (DateTime.UtcNow - lastSent).TotalSeconds > 5)
                     {
-                        acked = false;
+                        if ((DateTime.UtcNow - lastSent).TotalSeconds >= 10) Interlocked.Exchange(ref inFlight, 0);
+                        Interlocked.Increment(ref inFlight);
                         lastSent = DateTime.UtcNow;
                         ws.SendFrame(2, jpg, 0, jpg.Length);
                         last = jpg;
+                        Thread.Sleep(30);
                     }
-                    Thread.Sleep(80);
+                    else Thread.Sleep(80); // the screen hasn't changed: look again a little later
+
                 }
             }
             catch (IOException) { if (!ct.IsCancellationRequested && endReason == null) throw; }
@@ -222,7 +217,7 @@ public static class SentinelRemote
         switch (t)
         {
             case "ack":
-                acked = true;
+                if (Interlocked.Decrement(ref inFlight) < 0) Interlocked.Exchange(ref inFlight, 0);
                 break;
             case "m":
                 Mouse(0x0001 | 0x8000, Num(m, "x"), Num(m, "y"), 0);

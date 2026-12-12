@@ -14,7 +14,7 @@ const RESULT_GRACE_MS = 15 * 60_000;
 export const isBackground = (timeoutSec: number) => timeoutSec >= BACKGROUND_SECONDS;
 
 /** Commands SentinelOS starts itself (they need a one-time pass), never offered to run by hand. */
-export const INTERNAL_TEMPLATES = ["remote-control-session"];
+export const INTERNAL_TEMPLATES = ["remote-control-session", "remote-desktop-session"];
 
 type QueueOptions = {
   templateKey: string;

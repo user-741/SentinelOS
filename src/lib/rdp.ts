@@ -11,13 +11,18 @@ export function rdpState(d: { osName: string; ipAddress: string | null; posture:
   return { available: true, enabled: r?.enabled === true, port: r?.port && r.port > 0 && r.port < 65536 ? r.port : 3389, address: choices[0]?.address ?? null, choices };
 }
 
-/** A .rdp file for Windows' Remote Desktop Connection (mstsc). It asks for the PC's sign-in each time. */
-export function rdpFile(address: string, port: number) {
+/**
+ * A .rdp file for Windows' Remote Desktop Connection (mstsc). It asks for the PC's sign-in each time.
+ * Through SentinelOS it points at a port on this computer that only leads to that PC: SentinelOS has
+ * already checked the PC's identity, so Remote Desktop's own name check (which can't match 127.0.0.1)
+ * is skipped, and a dropped connection is started again from SentinelOS rather than reconnecting.
+ */
+export function rdpFile(address: string, port: number, opts: { tunnel?: boolean } = {}) {
   const host = port === 3389 ? address : `${address}:${port}`;
   return [
     `full address:s:${host}`,
     "prompt for credentials:i:1",
-    "authentication level:i:2",
+    `authentication level:i:${opts.tunnel ? 0 : 2}`,
     "enablecredsspsupport:i:1",
     "screen mode id:i:2",
     "use multimon:i:0",
@@ -25,7 +30,7 @@ export function rdpFile(address: string, port: number) {
     "redirectprinters:i:0",
     "redirectdrives:i:0",
     "audiomode:i:0",
-    "autoreconnection enabled:i:1",
+    `autoreconnection enabled:i:${opts.tunnel ? 0 : 1}`,
     "",
   ].join("\r\n");
 }
