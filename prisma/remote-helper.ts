@@ -5,7 +5,9 @@
  * technician's mouse and keyboard with SendInput. Compiled on the PC with Add-Type (C# 5, .NET
  * Framework 4.5+), so it needs nothing installed. Part of the signed "remote-control-session" script.
  */
-export const REMOTE_HELPER_CS = String.raw`using System;
+import { RELAY_TUNNEL_CS } from "./relay-tunnel";
+
+const HELPER_CS = String.raw`using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -14,7 +16,7 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Net;
-using System.Net.WebSockets;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -37,25 +39,18 @@ public static class SentinelRemote
     static readonly Regex Field = new Regex("\"(\\w+)\"\\s*:\\s*(\"[^\"]*\"|-?[0-9.eE+-]+|true|false)");
     static readonly ImageCodecInfo Jpeg = Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.MimeType == "image/jpeg");
 
-    /// <summary>Runs one session and returns a sentence saying how it ended.</summary>
-    public static string Run(string url, string token, string pin, string technician, int maxMinutes)
+    /// <summary>Runs one session and returns a sentence saying how it ended. Connects straight to the
+    /// console when it can, otherwise through the SentinelOS Relay; either way TLS is pinned to the console.</summary>
+    public static string Run(string url, string relay, string token, string pin, string technician, int maxMinutes)
     {
         SetProcessDPIAware();
-        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-        // Only the console this PC was enrolled with: its certificate must match the pinned fingerprint.
-        ServicePointManager.ServerCertificateValidationCallback = (s, cert, chain, errors) =>
-        {
-            if (cert == null) return false;
-            using (var sha = SHA256.Create())
-                return string.Equals(BitConverter.ToString(sha.ComputeHash(cert.GetRawCertData())).Replace("-", ""), pin, StringComparison.OrdinalIgnoreCase);
-        };
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(maxMinutes));
         string result = null;
         Form form = null;
         form = Banner(technician, () => { endReason = "The person at the PC stopped sharing their screen."; cts.Cancel(); try { form.Close(); } catch { } });
         var worker = new Thread(() =>
         {
-            try { result = Session(url, token, cts.Token); }
+            try { result = Session(url, relay, token, pin, cts.Token); }
             catch (Exception ex) { result = endReason ?? ("Error: " + Describe(ex)); }
             try { form.BeginInvoke((MethodInvoker)(() => form.Close())); } catch { }
         });
@@ -115,49 +110,69 @@ public static class SentinelRemote
         return form;
     }
 
-    static string Session(string url, string token, CancellationToken ct)
+    static SentinelOS.WsStream Connect(string url, string relay, string token, string pin)
     {
-        using (var ws = new ClientWebSocket())
+        string[] auth = new[] { "Authorization: Bearer " + token };
+        if (!string.IsNullOrEmpty(url))
         {
-            ws.Options.SetRequestHeader("Authorization", "Bearer " + token);
-            ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
-            ws.ConnectAsync(new Uri(url), ct).GetAwaiter().GetResult();
+            var u = new Uri(url);
+            string direct = "https://" + u.Host + ":" + u.Port;
+            if (string.IsNullOrEmpty(relay) || SentinelOS.Tunnel.Reachable(direct, 2000))
+            {
+                try { return new SentinelOS.WsStream(SentinelOS.Tunnel.Direct(direct, pin, 15000, 0), u.Host + ":" + u.Port, u.AbsolutePath, auth); }
+                catch { if (string.IsNullOrEmpty(relay)) throw; }
+            }
+        }
+        if (string.IsNullOrEmpty(relay)) throw new IOException("This PC has no way to reach SentinelOS");
+        return new SentinelOS.WsStream(SentinelOS.Tunnel.Open(relay, pin, 20000, 0), "sentinelos-console", "/remote/agent", auth);
+    }
+
+    static string Session(string url, string relay, string token, string pin, CancellationToken ct)
+    {
+        using (var ws = Connect(url, relay, token, pin))
+        using (ct.Register(() => { try { ws.Dispose(); } catch { } }))
+        {
             var screen = Screen.PrimaryScreen.Bounds;
-            var sendLock = new object();
+            var open = true;
             Action<string> sendText = text =>
             {
-                lock (sendLock) ws.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(text)), WebSocketMessageType.Text, true, ct).GetAwaiter().GetResult();
+                byte[] b = Encoding.UTF8.GetBytes(text);
+                ws.SendFrame(1, b, 0, b.Length);
             };
             sendText("{\"t\":\"hello\",\"w\":" + screen.Width + ",\"h\":" + screen.Height + ",\"user\":" + Json(Environment.UserName) + "}");
-            var reader = new Thread(() => Receive(ws, ct));
+            var reader = new Thread(() => { Receive(ws); open = false; });
             reader.IsBackground = true;
             reader.Start();
             byte[] last = null;
             bool lockedNoted = false;
             DateTime lastSent = DateTime.UtcNow;
             DateTime started = DateTime.UtcNow;
-            while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open && endReason == null)
+            try
             {
-                // One frame in flight at a time, so a slow connection gets fewer frames, not a backlog.
-                if (!acked && (DateTime.UtcNow - lastSent).TotalSeconds < 10) { Thread.Sleep(15); continue; }
-                byte[] jpg;
-                try { jpg = Capture(screen); lockedNoted = false; }
-                catch (Win32Exception)
+                while (!ct.IsCancellationRequested && open && endReason == null)
                 {
-                    if (!lockedNoted) { sendText("{\"t\":\"note\",\"m\":\"The PC is locked or showing a secure screen. It will appear again when it's unlocked.\"}"); lockedNoted = true; }
-                    Thread.Sleep(1000);
-                    continue;
+                    // One frame in flight at a time, so a slow connection gets fewer frames, not a backlog.
+                    if (!acked && (DateTime.UtcNow - lastSent).TotalSeconds < 10) { Thread.Sleep(15); continue; }
+                    byte[] jpg;
+                    try { jpg = Capture(screen); lockedNoted = false; }
+                    catch (Win32Exception)
+                    {
+                        if (!lockedNoted) { sendText("{\"t\":\"note\",\"m\":\"The PC is locked or showing a secure screen. It will appear again when it's unlocked.\"}"); lockedNoted = true; }
+                        Thread.Sleep(1000);
+                        continue;
+                    }
+                    if (last == null || !Same(jpg, last) || (DateTime.UtcNow - lastSent).TotalSeconds > 5)
+                    {
+                        acked = false;
+                        lastSent = DateTime.UtcNow;
+                        ws.SendFrame(2, jpg, 0, jpg.Length);
+                        last = jpg;
+                    }
+                    Thread.Sleep(80);
                 }
-                if (last == null || !Same(jpg, last) || (DateTime.UtcNow - lastSent).TotalSeconds > 5)
-                {
-                    acked = false;
-                    lastSent = DateTime.UtcNow;
-                    lock (sendLock) ws.SendAsync(new ArraySegment<byte>(jpg), WebSocketMessageType.Binary, true, ct).GetAwaiter().GetResult();
-                    last = jpg;
-                }
-                Thread.Sleep(80);
             }
-            try { ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None).Wait(2000); } catch { }
+            catch (IOException) { if (!ct.IsCancellationRequested && endReason == null) throw; }
+            catch (ObjectDisposedException) { if (!ct.IsCancellationRequested && endReason == null) throw; }
             int minutes = (int)Math.Max(1, Math.Round((DateTime.UtcNow - started).TotalMinutes));
             if (endReason != null) return endReason;
             if (ct.IsCancellationRequested) return "The session reached its time limit and ended.";
@@ -165,23 +180,16 @@ public static class SentinelRemote
         }
     }
 
-    static void Receive(ClientWebSocket ws, CancellationToken ct)
+    static void Receive(SentinelOS.WsStream ws)
     {
-        var buf = new byte[8192];
         try
         {
-            while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
+            while (true)
             {
-                var ms = new MemoryStream();
-                WebSocketReceiveResult r;
-                do
-                {
-                    r = ws.ReceiveAsync(new ArraySegment<byte>(buf), ct).GetAwaiter().GetResult();
-                    if (r.MessageType == WebSocketMessageType.Close) return;
-                    ms.Write(buf, 0, r.Count);
-                    if (ms.Length > 16384) return;
-                } while (!r.EndOfMessage);
-                if (r.MessageType == WebSocketMessageType.Text) Handle(Parse(Encoding.UTF8.GetString(ms.ToArray())));
+                byte[] m = ws.ReadMessage();
+                if (m == null) return;
+                if (m.Length > 16384) return;
+                if (ws.LastOpcode == 1) Handle(Parse(Encoding.UTF8.GetString(m)));
             }
         }
         catch { }
@@ -307,3 +315,6 @@ public static class SentinelRemote
     }
 }
 `;
+
+export const REMOTE_HELPER_CS = `${HELPER_CS}
+${RELAY_TUNNEL_CS}`;

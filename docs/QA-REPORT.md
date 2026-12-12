@@ -1,3 +1,19 @@
+# QA report: SentinelOS 0.8.0
+
+Date: 13 December 2026. Adds the SentinelOS Relay.
+
+| Test | Result |
+|---|---|
+| Unit tests, including the tunnel code compiling as C# 5 and staying the same in the agent and the remote control helper | **246 passed**, 6 skipped |
+| Relay end to end (23 checks) against the desktop app and a local relay: console connects within seconds, check-in, command delivery (45 ms), signed update download, command collection and remote control (screen byte for byte, mouse) all through the relay; console pages not reachable through it; a wrong certificate refused inside it; another computer can't take over the console's relay address; turning it off | **23 / 23 passed** |
+| The Windows agent's own tunnel code (compiled with mono) through the relay: check-in, waiting for commands, remote control, refusing a wrong certificate | Passed |
+| All 13 end-to-end suites | **462 checks passed**, no failures |
+| Accessibility scan of 16 console screens | **0 issues** |
+
+The agent's PowerShell part has not run on a real Windows PC yet, and the relay has run locally but not on Cloudflare yet. Both will be checked with the test laptop once the relay is deployed.
+
+---
+
 # QA report: SentinelOS 0.7.6
 
 Date: 11 December 2026. Commands start within seconds, dependency security updates.

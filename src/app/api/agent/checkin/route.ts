@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { agentRelayAddress } from "@/lib/relay";
 import { prisma } from "@/lib/db";
 import { handler, HttpError, parseJson } from "@/lib/api";
 import { checkinSchema } from "@/lib/agent-schema";
@@ -33,6 +34,9 @@ export const POST = handler(async (req: Request) => {
     // "Get IT help": trust the desktop app's portal certificate and add a shortcut, or remove both.
     // The console's current addresses (new IP, VPN). The agent adds them to its list; the pin stays the same.
     servers: agentEndpoint()?.urls ?? [],
+    // Where to reach this console from any other network: a SentinelOS Relay, or null when there is none.
+    // The PC still pins the console's certificate inside the relay, so the relay can't read or change anything.
+    relay: await agentRelayAddress(),
     // The current signed list of approved scripts. Agents only run scripts that are in it.
     commandsHash: commandListHash(),
     // Agents that support it wait on /api/agent/wait between check-ins, so commands start in seconds.

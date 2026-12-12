@@ -1,0 +1,14 @@
+{
+  "name": "sentinelos-relay",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Lets SentinelOS agents reach your console from any network. Carries only encrypted bytes.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "wrangler": "^4.173.1"
+  }
+}

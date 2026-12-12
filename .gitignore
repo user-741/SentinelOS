@@ -20,3 +20,7 @@ desktop/app/package-lock.json
 # Never commit the release signing key
 *private-key*.pem
 *.key
+
+# Relay (Cloudflare) local state
+.wrangler
+relay/.dev.vars

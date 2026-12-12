@@ -21,6 +21,7 @@ Uninstalling the desktop app keeps your data folder. Delete it yourself if you w
 | Your helpdesk mailbox and email server | Only if you set up email-to-ticket or requester emails | SentinelOS reads new emails in the mailbox you chose (and marks them read), and sends ticket updates to the person who raised the ticket. |
 | Microsoft 365 (Microsoft Graph) | Only if you connect Microsoft 365, and only when a technician checks or changes an account | The account's email address, and the action (check, unblock, block, sign out everywhere). Microsoft returns the account's status, last sign-in, sign-in methods and licences, which are shown but not stored. |
 | Ollama (AI assistant) | Only if you turn the assistant on, and only when someone clicks Explain, Summarise or Draft | The alert, PC or ticket details shown on that page, sent to the Ollama address you set. Ollama runs on your own computer or server; SentinelOS warns you if the address isn't on your network. |
+| Your SentinelOS Relay | Only if you set one up (Settings, Device connections) | Your console and PCs that are away from your network connect to your own relay on Cloudflare. It only passes encrypted bytes: PCs check your console's certificate inside it, so Cloudflare and the relay can see that a PC connected, its IP address and how much data went through, but not what was sent. Nothing is stored. |
 | Safe-browsing DNS | Only on PCs where you turn it on | The PC asks Cloudflare's 1.1.1.2 or 1.1.1.3 DNS service for website addresses, like any DNS server. |
 
 ## What the agent collects from each PC

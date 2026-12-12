@@ -263,8 +263,10 @@ $agentDir = Join-Path $env:ProgramData 'SentinelOS\Agent'
 $cfg = Get-Content (Join-Path $agentDir 'config.json') -Raw | ConvertFrom-Json
 $server = ''
 try { $server = [string](Get-Content (Join-Path $agentDir 'state.json') -Raw | ConvertFrom-Json).server } catch { }
-if (-not $server) { $server = [string]@($cfg.servers)[0] }
+if (-not $server -or $server -notmatch '^https://') { $server = [string]@($cfg.servers)[0] }
 $url = ($server.TrimEnd('/') -replace '^https://', 'wss://') + '/remote/agent'
+# Away from the console's network, the helper goes through the SentinelOS Relay (TLS still pinned to the console).
+$relay = if ($cfg.relay) { [string]$cfg.relay } else { '' }
 # A folder only this user (and SYSTEM and administrators) can open, removed when the session ends.
 $base = Join-Path $env:ProgramData 'SentinelOS-Remote'
 $dir = Join-Path $base ([guid]::NewGuid().ToString('N'))
@@ -272,7 +274,7 @@ New-Item -ItemType Directory -Path $dir -Force | Out-Null
 & icacls.exe $base /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /C /Q | Out-Null
 & icacls.exe $dir /grant ($user + ':(OI)(CI)M') /C /Q | Out-Null
 # Names travel with underscores for spaces (parameters never contain spaces).
-@{ url = $url; token = $Token; pin = [string]$cfg.fingerprint; technician = ($Technician -replace '_', ' '); max = 60 } | ConvertTo-Json -Compress | Set-Content -Path (Join-Path $dir 'session.json') -Encoding UTF8
+@{ url = $url; relay = $relay; token = $Token; pin = [string]$cfg.fingerprint; technician = ($Technician -replace '_', ' '); max = 60 } | ConvertTo-Json -Compress | Set-Content -Path (Join-Path $dir 'session.json') -Encoding UTF8
 $code = @'
 ${REMOTE_HELPER_CS}
 '@
@@ -284,7 +286,7 @@ $s = Get-Content (Join-Path $dir 'session.json') -Raw | ConvertFrom-Json
 Remove-Item (Join-Path $dir 'session.json') -Force
 try {
   Add-Type -TypeDefinition (Get-Content (Join-Path $dir 'helper.cs') -Raw) -ReferencedAssemblies System.Windows.Forms, System.Drawing
-  $r = [SentinelRemote]::Run([string]$s.url, [string]$s.token, [string]$s.pin, [string]$s.technician, [int]$s.max)
+  $r = [SentinelRemote]::Run([string]$s.url, [string]$s.relay, [string]$s.token, [string]$s.pin, [string]$s.technician, [int]$s.max)
 } catch { $r = 'Error: ' + $_.Exception.Message }
 Set-Content -Path (Join-Path $dir 'result.txt') -Value $r -Encoding UTF8
 '@

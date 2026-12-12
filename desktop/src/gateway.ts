@@ -7,7 +7,7 @@
  * - Forwards ONLY the agent endpoints and agent scripts to the local console. The console
  *   itself (sign-in, dashboards) stays bound to 127.0.0.1 and is never exposed.
  */
-import { createHash, X509Certificate } from "node:crypto";
+import { createHash, createPrivateKey, sign as rsaSign, X509Certificate } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -16,10 +16,30 @@ import path from "node:path";
 import selfsigned from "selfsigned";
 
 export const GATEWAY_PORT = 47320;
+
+/** Connections that came through the relay carry the PC's public address, which the relay passes on. */
+const relayIps = new WeakMap<object, string>();
+export function markRelayPeer(stream: object, ip: string) {
+  if (ip) relayIps.set(stream, ip);
+}
+function relayPeer(socket: object): string | undefined {
+  // TLS over a stream that isn't a network socket: Node keeps that stream at _handle._parentWrap.stream.
+  const inner = (socket as { _handle?: { _parentWrap?: { stream?: object } } })._handle?._parentWrap?.stream;
+  return relayIps.get(socket) ?? (inner ? relayIps.get(inner) : undefined);
+}
 const ALLOWED = [/^\/api\/agent\/(enroll|enroll-check|checkin|goodbye|wait|jobs|shell-jobs)$/, /^\/api\/agent\/jobs\/[a-z0-9]{20,40}$/, /^\/agent\/(agent|install|uninstall)\.(ps1|sh)(\.sig)?$/, /^\/agent\/(commands\.json|release-key\.pem)(\.sig)?$/];
 const MAX_BODY = 4 * 1024 * 1024;
 
-export type GatewayInfo = { urls: string[]; fingerprint: string; pubkey: string; server: https.Server; stop: () => Promise<void> };
+export type GatewayInfo = {
+  urls: string[];
+  fingerprint: string;
+  pubkey: string;
+  server: https.Server;
+  /** The gateway's public key (SPKI, DER) and a signer for its private key, used to sign in to a relay. */
+  spki: Buffer;
+  sign: (data: Buffer) => Buffer;
+  stop: () => Promise<void>;
+};
 
 async function loadOrCreateCert(dir: string, encrypt: (s: string) => Buffer, decrypt: (b: Buffer) => string) {
   fs.mkdirSync(dir, { recursive: true });
@@ -96,7 +116,7 @@ export async function startGateway(opts: {
           ...(req.headers["content-length"] ? { "content-length": req.headers["content-length"] } : {}),
           ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}),
           "user-agent": req.headers["user-agent"] ?? "",
-          "x-forwarded-for": req.socket.remoteAddress ?? "",
+          "x-forwarded-for": relayPeer(req.socket) ?? req.socket.remoteAddress ?? "",
         },
         timeout: 60_000,
       },
@@ -130,5 +150,8 @@ export async function startGateway(opts: {
   });
   const urls = reachableUrls();
   opts.log(`Agent gateway listening on port ${GATEWAY_PORT} (${urls.join(", ")})`);
-  return { urls, fingerprint, pubkey, server, stop: () => new Promise((r) => server.close(() => r())) };
+  const spki = new X509Certificate(cert).publicKey.export({ type: "spki", format: "der" });
+  const privateKey = createPrivateKey(key);
+  const sign = (data: Buffer) => rsaSign("sha256", data, privateKey);
+  return { urls, fingerprint, pubkey, server, spki, sign, stop: () => new Promise((r) => server.close(() => r())) };
 }

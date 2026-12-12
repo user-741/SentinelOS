@@ -22,6 +22,7 @@ import { freePort, prepareDatabase, startPostgres, type PgHandle } from "./postg
 import { startGateway, type GatewayInfo } from "./gateway.ts";
 import { startPortal, type PortalInfo } from "./portal.ts";
 import { startRemoteRelay } from "./remote-relay.ts";
+import { startRelayLink, normaliseRelayUrl, type RelayState } from "./relay-link.ts";
 import { backup, restore } from "./backup.ts";
 
 const APP_NAME = "SentinelOS";
@@ -58,6 +59,7 @@ const consoleOrigins = () => (serverUrl ? [serverUrl, serverUrl.replace("127.0.0
 let gateway: GatewayInfo | null = null;
 let portal: PortalInfo | null = null;
 let relay: Awaited<ReturnType<typeof startRemoteRelay>> | null = null;
+let relayLink: ReturnType<typeof startRelayLink> | null = null;
 /** Signs remote-control passes; new at every start, shared only with this app's own server. */
 const remoteSecret = randomBytes(32).toString("hex");
 let tray: Tray | null = null;
@@ -199,6 +201,27 @@ async function boot() {
     } catch (e) {
       log(`Remote control unavailable: ${String(e)}`);
     }
+    // Reach PCs on any network through the SentinelOS Relay set in Settings, if one is set.
+    const db = prisma;
+    let saved = "";
+    relayLink = startRelayLink({
+      gateway: gateway.server,
+      spki: gateway.spki,
+      sign: gateway.sign,
+      getUrl: async () => {
+        const row = await db.appSetting.findUnique({ where: { key: "relay" } });
+        const v = row?.value as { url?: string } | null;
+        return v?.url ? normaliseRelayUrl(v.url) : null;
+      },
+      onState: (st: RelayState) => {
+        const key = `${st.state}|${st.url}|${st.error ?? ""}`;
+        if (key === saved) return;
+        saved = key;
+        const value = { state: st.state, url: st.url, id: st.id, error: st.error ?? null, since: st.since };
+        void db.appSetting.upsert({ where: { key: "relayStatus" }, create: { key: "relayStatus", value }, update: { value } }).catch(() => {});
+      },
+      log,
+    });
   }
   try {
     portal = await startPortal({ dataDir, consolePort: port, encrypt, decrypt, log });
@@ -497,6 +520,7 @@ async function shutdown() {
     /* already gone */
   }
   relay?.stop();
+  relayLink?.stop();
   await gateway?.stop().catch(() => {});
   await portal?.stop().catch(() => {});
   await prisma?.$disconnect().catch(() => {});

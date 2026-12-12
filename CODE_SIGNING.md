@@ -65,7 +65,7 @@ Optional: `SIGN_TIMESTAMP_URL` to use your provider's timestamp server, and `SIG
 Check the result:
 
 ```powershell
-Get-AuthenticodeSignature .\desktop\dist\SentinelOS-Setup-0.7.6.exe | Format-List Status, SignerCertificate
+Get-AuthenticodeSignature .\desktop\dist\SentinelOS-Setup-0.8.0.exe | Format-List Status, SignerCertificate
 ```
 
 ### Signing policy

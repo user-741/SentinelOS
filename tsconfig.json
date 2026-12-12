@@ -40,6 +40,7 @@
     "agent",
     "desktop/stage",
     "desktop/dist",
-    "desktop/vendor"
+    "desktop/vendor",
+    "relay"
   ]
 }

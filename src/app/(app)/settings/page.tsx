@@ -6,7 +6,7 @@ import { env } from "@/lib/env";
 import { formatDateTime, relativeTime, enumLabel } from "@/lib/format";
 import { PASSWORD_RULES } from "@/lib/auth/password";
 import { Badge, Card, CardContent, CardHeader, CardTitle, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
-import { AgentProtectionToggle, AlertRulesForm, ApiTokens, ChangePasswordForm, NewUserButton, NotificationSettings, RequireTwoStepToggle, TwoStepCard, UpdateCheckToggle, UserRowActions } from "./settings-client";
+import { AgentProtectionToggle, RelaySettings, AlertRulesForm, ApiTokens, ChangePasswordForm, NewUserButton, NotificationSettings, RequireTwoStepToggle, TwoStepCard, UpdateCheckToggle, UserRowActions } from "./settings-client";
 import { updateStatus } from "@/lib/update-check";
 import { APP_VERSION } from "@/lib/version";
 import { decryptSecret } from "@/lib/auth/totp";
@@ -20,6 +20,7 @@ import { M365Settings } from "./m365-settings";
 import { AiSettings } from "./ai-settings";
 import { getAi } from "@/lib/ai";
 import { protectionEnabled } from "@/lib/agent-protection";
+import { relaySettings } from "@/lib/relay";
 import { ALERT_DEFAULTS } from "@/lib/alerts";
 
 export const metadata = { title: "Settings" };
@@ -40,6 +41,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   // Alert types added after the rules were first saved get their defaults.
   const rules = saved.length ? [...saved, ...Object.entries(ALERT_DEFAULTS).filter(([t]) => !saved.some((r) => r.type === t)).map(([type, d]) => ({ type, ...d }))] : saved;
   const protectOn = await protectionEnabled();
+  const relay = can(me.role, "settings:manage") ? await relaySettings() : null;
   const requireTwoStep = await twoStepRequired();
   const canNotify = can(me.role, "notifications:manage");
   const update = await updateStatus(true).catch(() => null);
@@ -248,6 +250,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {can(me.role, "settings:manage") && (
             <div className="border-t pt-3">
               <AgentProtectionToggle enabled={protectOn} />
+            </div>
+          )}
+          {relay && (
+            <div className="border-t pt-3">
+              <RelaySettings initial={{ url: relay.url, status: relay.status }} desktop={isDesktopApp()} />
             </div>
           )}
           <dl className="grid gap-x-8 gap-y-2 pt-2 sm:grid-cols-2">

@@ -6,7 +6,7 @@ import { useRefresh } from "@/lib/use-refresh";
 import { CopyButton } from "@/components/copy-button";
 import { downloadText } from "@/lib/download";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button, Input, Label, Select } from "@/components/ui/primitives";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
@@ -762,6 +762,87 @@ export function ApiTokens({ tokens }: { tokens: Tok[] }) {
       </form>
       {error && (
         <p role="alert" className="text-sm text-crit">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ---------- SentinelOS Relay ---------- */
+
+type RelayView = { url: string | null; status: { state: string; error: string | null; since: string } | null };
+
+export function RelaySettings({ initial, desktop }: { initial: RelayView; desktop: boolean }) {
+  const { refresh } = useRefresh();
+  const [url, setUrl] = useState(initial.url ?? "");
+  const [view, setView] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // While it connects, check every few seconds so the status updates by itself.
+  useEffect(() => {
+    if (!view.url || view.status?.state === "connected") return;
+    const t = setInterval(async () => {
+      const r = await apiRequest<RelayView>("/api/settings/relay", "GET");
+      if (r.ok) setView(r.data);
+    }, 3000);
+    return () => clearInterval(t);
+  }, [view.url, view.status?.state]);
+
+  async function save(next: string | null) {
+    setBusy(true);
+    setError(null);
+    const r = await apiRequest<{ url: string | null }>("/api/settings/relay", "PUT", { url: next });
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    setUrl(r.data.url ?? "");
+    setView({ url: r.data.url, status: null });
+    await refresh();
+  }
+
+  const st = view.status?.state;
+  const label = !view.url ? "Off" : st === "connected" ? "Connected" : st === "error" ? "Can't connect" : "Connecting…";
+  const tone = !view.url ? "text-muted-foreground" : st === "connected" ? "text-ok" : st === "error" ? "text-crit" : "text-warn";
+
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="font-medium">Reach PCs on any network</p>
+      <p className="text-xs text-muted-foreground">
+        With a SentinelOS Relay, PCs check in, run commands and take remote control from anywhere: home, a hotel, 4G or a customer&apos;s office, with no VPN and no ports to open. The relay only passes encrypted traffic: PCs still check this console&apos;s certificate, so the relay can&apos;t read or change anything. You run your own relay for free;{" "}
+        <a className="text-primary underline underline-offset-2" href="https://github.com/user-741/SentinelOS/blob/main/docs/RELAY.md" target="_blank" rel="noreferrer">
+          here&apos;s how
+        </a>
+        .
+      </p>
+      {!desktop && <p className="text-xs text-warn">The relay works with the SentinelOS desktop app. A console on a server already has its own public address.</p>}
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(url.trim() || null);
+        }}
+      >
+        <div className="min-w-64 flex-1 space-y-1">
+          <Label htmlFor="relay-url">Relay address</Label>
+          <Input id="relay-url" placeholder="https://sentinelos-relay.yourname.workers.dev" value={url} onChange={(e) => setUrl(e.target.value)} disabled={busy} />
+        </div>
+        <Button type="submit" disabled={busy || (url.trim() || null) === view.url}>
+          Save
+        </Button>
+        {view.url && (
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void save(null)}>
+            Turn off
+          </Button>
+        )}
+      </form>
+      <p className="text-xs" role="status" aria-live="polite">
+        Status: <span className={`font-medium ${tone}`}>{label}</span>
+        {st === "error" && view.status?.error ? <span className="text-muted-foreground"> ({view.status.error})</span> : null}
+        {view.url && st === "connected" ? <span className="text-muted-foreground"> PCs learn the relay at their next check-in and use it whenever they can&apos;t reach this computer directly.</span> : null}
+      </p>
+      {error && (
+        <p className="text-xs text-crit" role="alert">
           {error}
         </p>
       )}

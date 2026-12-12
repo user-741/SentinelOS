@@ -28,7 +28,7 @@ Monitor and support the Windows computers you look after, from one desktop app. 
 | **Automation** | Run an approved command on a schedule (every few hours, daily or on chosen days) or on a PC when an alert opens there, and optionally open a ticket: restart a critical service that stopped, free up disk space, run a full Defender scan when a threat is found, install security updates every Sunday. Every run is recorded. |
 | **Notifications** | Alerts by email, Microsoft Teams, Slack, Discord or any webhook, with what changed on the PC beforehand. Bursts of alerts arrive as one summary. |
 | **Remote access** | Built-in remote control: see and control the screen of whoever is signed in, inside SentinelOS, on every Windows edition including Home. Nothing is installed on either computer, and the person at the PC always sees a banner with your name and a Stop sharing button. Or use Windows' own Remote Desktop on Pro PCs: SentinelOS can turn it on (with Network Level Authentication), opens Remote Desktop Connection for you, and records who connected and why. |
-| **Outside the office** | Works over any VPN you choose (Tailscale, NetBird, ZeroTier, WireGuard, Headscale). Agents report their VPN address and learn the console's new addresses, and Remote desktop offers the VPN address when a PC isn't on your network. Nothing is opened to the internet. |
+| **Outside the office** | With your own free SentinelOS Relay, Windows PCs check in, run commands and take remote control from any network, with nothing to install and no ports to open. The relay only carries encrypted traffic: PCs still check your console's certificate inside it, so it can't read or change anything. See [docs/RELAY.md](docs/RELAY.md). Also works over any VPN you choose (Tailscale, NetBird, ZeroTier, WireGuard, Headscale). Agents report their VPN address and learn the console's new addresses, and Remote desktop offers the VPN address when a PC isn't on your network. Nothing is opened to the internet. |
 | **Security Centre** | Works with Microsoft Defender instead of replacing it. One page for threats Defender found and couldn't deal with, real-time protection or the firewall turned off, BitLocker, missing updates, unexpected local administrators, and remote access tools like AnyDesk or TeamViewer that your team hasn't approved. Start a Defender scan or definition update on many PCs at once. |
 | **Protection** | Isolate a PC that may be infected (only SentinelOS can still reach it, and it can release itself after some hours), turn on safe-browsing DNS, block websites, and block apps with AppLocker, in audit mode first. |
 | **Reports** | Build your own report on PCs, alerts, tickets, software, updates or changes: pick columns, filters and grouping, save it, share it with the team and download CSV. Eight ready-made reports to start from. |
@@ -149,7 +149,7 @@ SentinelOS also runs as a normal web server (see `Dockerfile` and `docker-compos
 ## Tests
 
 ```powershell
-npm test                                   # 217 unit tests
+npm test                                   # 246 unit tests
 node tests/e2e/agent-e2e.mjs               # 60 end-to-end checks against a running app
 node tests/e2e/two-step-e2e.mjs            # 25 end-to-end checks of two-step sign-in
 node tests/e2e/features-e2e.mjs            # 60 end-to-end checks of updates, deployment, automation, notifications and remote desktop
@@ -160,6 +160,7 @@ node tests/e2e/v6-e2e.mjs                  # 29 checks of VPN access, isolation,
 node tests/e2e/protection-e2e.mjs          # 22 checks of agent protection, tamper alerts and removal codes
 node tests/e2e/require-two-step-e2e.mjs    # 18 checks of compulsory two-step sign-in
 node tests/e2e/remote-control-e2e.mjs      # 25 checks of built-in remote control through the relay
+node tests/e2e/relay-e2e.mjs               # 23 checks of PCs away from your network, through a local relay (cd relay && npx wrangler dev)
 node tests/e2e/ai-e2e.mjs                  # 22 checks of the AI assistant against a fake Ollama server
 sudo node tests/e2e/linux-agent-e2e.mjs    # 30 checks that install the real Mac and Linux agent on this Linux computer, including refusing unsigned code
 ```
